@@ -26,11 +26,17 @@ export class MaterialLibrary {
   public readonly industrialWall: THREE.MeshStandardMaterial;
   public readonly containerPaint: THREE.MeshStandardMaterial;
   public readonly roofDark: THREE.MeshStandardMaterial;
+  public readonly neonPink: THREE.MeshStandardMaterial;
+  public readonly neonCyan: THREE.MeshStandardMaterial;
+  public readonly neonSunset: THREE.MeshStandardMaterial;
+  public readonly neonGold: THREE.MeshStandardMaterial;
+  public readonly yachtWhite: THREE.MeshStandardMaterial;
   public readonly contactShadowTexture: THREE.CanvasTexture;
   public readonly waterNormal: THREE.CanvasTexture;
 
   private allMaterials: THREE.Material[] = [];
   private emissiveBuildingMaterials: THREE.MeshStandardMaterial[] = [];
+  private neonMaterials: THREE.MeshStandardMaterial[] = [];
   private allTextures: THREE.Texture[] = [];
 
   constructor(anisotropy: number) {
@@ -243,6 +249,44 @@ export class MaterialLibrary {
       metalness: 0.1,
     });
 
+    // Iconic Vice City Art-Deco neon trim materials (pastel sheen by day, blazing neon at dusk/night)
+    this.neonPink = PBRMaterialFactory.createStandard({
+      color: 0xff85c0,
+      emissive: 0xff2e93,
+      emissiveIntensity: 0.45,
+      roughness: 0.22,
+      metalness: 0.1,
+    });
+    this.neonCyan = PBRMaterialFactory.createStandard({
+      color: 0x67e8f9,
+      emissive: 0x06d6d0,
+      emissiveIntensity: 0.45,
+      roughness: 0.22,
+      metalness: 0.1,
+    });
+    this.neonSunset = PBRMaterialFactory.createStandard({
+      color: 0xfdba74,
+      emissive: 0xff6b35,
+      emissiveIntensity: 0.42,
+      roughness: 0.22,
+      metalness: 0.1,
+    });
+    this.neonGold = PBRMaterialFactory.createStandard({
+      color: 0xfef08a,
+      emissive: 0xf59e0b,
+      emissiveIntensity: 0.38,
+      roughness: 0.22,
+      metalness: 0.1,
+    });
+    this.neonMaterials = [this.neonPink, this.neonCyan, this.neonSunset, this.neonGold];
+
+    this.yachtWhite = PBRMaterialFactory.createStandard({
+      color: 0xf4f4f0,
+      roughness: 0.24,
+      metalness: 0.14,
+      envMapIntensity: 1.25,
+    });
+
     this.allMaterials = [
       this.terrain,
       this.roadMain,
@@ -263,16 +307,25 @@ export class MaterialLibrary {
       this.industrialWall,
       this.containerPaint,
       this.roofDark,
+      this.neonPink,
+      this.neonCyan,
+      this.neonSunset,
+      this.neonGold,
+      this.yachtWhite,
       ...this.artDecoFacades,
       ...this.glassTowers,
     ];
   }
 
-  /** Smoothly adjusts city windows & streetlamps glow intensity based on night factor [0..1] */
+  /** Smoothly adjusts city windows, Vice City neon strips & streetlamps glow intensity based on night factor [0..1] */
   updateNightFactor(nightFactor: number): void {
     const windowGlow = Math.max(0, nightFactor) * 1.15;
     for (const mat of this.emissiveBuildingMaterials) {
       mat.emissiveIntensity = windowGlow;
+    }
+    const neonGlow = 0.42 + Math.max(0, nightFactor) * 2.5;
+    for (const mat of this.neonMaterials) {
+      mat.emissiveIntensity = neonGlow;
     }
     this.lampBulb.emissiveIntensity = 0.15 + nightFactor * 2.2;
   }

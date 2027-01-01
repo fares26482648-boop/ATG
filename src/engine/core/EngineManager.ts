@@ -23,6 +23,7 @@ import { PlayerController } from '../../game/player/PlayerController';
 import { TrafficSystem } from '../../game/traffic/TrafficSystem';
 import { CoastalEnvironment } from '../../game/environment/CoastalEnvironment';
 import { MissionSystem } from '../../game/missions/MissionSystem';
+import { CheckpointBeaconSystem } from '../../game/missions/CheckpointBeaconSystem';
 import { VEHICLE_PAINTS } from '../../game/vehicles/VehicleCatalog';
 import { DriftEffects } from '../../game/vehicles/DriftEffects';
 import { getDriveSurfaceHeight } from '../world/WorldMath';
@@ -73,6 +74,7 @@ export class EngineManager {
   private driftEffects!: DriftEffects;
   private coastalEnv = new CoastalEnvironment();
   private missions = new MissionSystem();
+  private beacon = new CheckpointBeaconSystem();
   private clock = new EngineClock(WORLD_CONFIG.fixedTimestep, WORLD_CONFIG.maxPhysicsSubsteps);
   private perfMonitor = new PerformanceMonitor();
 
@@ -198,6 +200,7 @@ export class EngineManager {
 
     this.driftEffects = new DriftEffects();
     this.scene.add(this.driftEffects.mesh);
+    this.scene.add(this.beacon.group);
 
     this.playerController = new PlayerController(this.inputManager, this.audio);
     this.inputManager.attach(this.renderPipeline.renderer.domElement);
@@ -415,12 +418,15 @@ export class EngineManager {
       });
       this.traffic.update(dt, _carPos.z, solar.nightFactor);
 
-      // Discovery checkpoints
+      // Discovery checkpoints & 3D glowing destination beacon
       if (!this.isTitleShowcase) {
         const reached = this.missions.update(_carPos.x, _carPos.z);
         if (reached) {
           this.callbacks.onLandmarkReached?.(reached.title);
         }
+        this.beacon.update(dt, this.missions.getNearestUnvisited(_carPos.x, _carPos.z));
+      } else {
+        this.beacon.update(dt, null);
       }
 
       this.renderPipeline.render(this.scene, this.cameraSystem.camera);
@@ -486,6 +492,8 @@ export class EngineManager {
       collisionCount: this.physics.collisionCount,
       glbLoadedCount: this.worldManager.glbLoadedCount,
       glbErrors: [...this.glbErrors],
+      checkpointsReached: this.missions.getReachedCount(),
+      checkpointsTotal: this.missions.getTotalCount(),
     });
   }
 
@@ -502,6 +510,7 @@ export class EngineManager {
     canvas.removeEventListener('webglcontextrestored', this.contextRestoredHandler);
 
     this.driftEffects?.dispose();
+    this.beacon?.dispose();
     this.traffic?.dispose();
     this.vehicleController?.dispose();
     this.worldManager?.dispose();

@@ -89,7 +89,7 @@ export const HUD: React.FC<HUDProps> = ({
               <span aria-hidden="true">·</span>
               <span>{telemetry.fps} FPS</span>
               <span aria-hidden="true">·</span>
-              <span>{telemetry.activeChunks} منطقة</span>
+              <span>{telemetry.checkpointsReached}/{telemetry.checkpointsTotal} معلم</span>
             </div>
           )}
         </div>

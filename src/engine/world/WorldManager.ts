@@ -10,6 +10,7 @@ import { RoadSystem } from './RoadSystem';
 import { CityDistrictBuilder } from './CityDistrictBuilder';
 import { FoliageSystem } from './FoliageSystem';
 import { WaterSystem } from './WaterSystem';
+import { HarborLifeSystem } from './HarborLifeSystem';
 import { ChunkManager } from '../streaming/ChunkManager';
 import { WorldStreamingSystem } from '../streaming/WorldStreamingSystem';
 import { getTerrainHeight } from './WorldMath';
@@ -25,6 +26,7 @@ export class WorldManager {
   private scene: THREE.Scene;
   private foliage: FoliageSystem;
   private city: CityDistrictBuilder;
+  private harborLife: HarborLifeSystem;
   private chunkManager: ChunkManager;
   private assetManager: AssetManager;
   private lodManager: LODManager;
@@ -50,11 +52,13 @@ export class WorldManager {
     this.city = new CityDistrictBuilder(materials, physics);
     this.foliage = new FoliageSystem(materials);
     this.water = new WaterSystem(materials);
+    this.harborLife = new HarborLifeSystem(materials);
     this.chunkManager = new ChunkManager(scene, terrainEngine, roads, this.city, this.foliage, physics);
     this.streaming = new WorldStreamingSystem(this.chunkManager, streamingRadius);
 
     this.landmarkGroup.name = 'GLBLandmarks';
     this.scene.add(this.water.mesh);
+    this.scene.add(this.harborLife.group);
     this.scene.add(this.landmarkGroup);
   }
 
@@ -105,6 +109,7 @@ export class WorldManager {
 
   update(dt: number, focusX: number, focusZ: number, camera: THREE.Camera): void {
     this.water.update(dt, focusX, focusZ);
+    this.harborLife.update(dt);
     this.streaming.update(focusX, focusZ, camera);
     this.lodManager.updateAll(camera);
   }
@@ -112,11 +117,13 @@ export class WorldManager {
   dispose(): void {
     this.streaming.dispose();
     this.water.dispose();
+    this.harborLife.dispose();
     this.foliage.dispose();
     this.city.dispose();
     this.lodManager.dispose();
     this.physics.removeChunkColliders('landmarks');
     this.scene.remove(this.water.mesh);
+    this.scene.remove(this.harborLife.group);
     this.scene.remove(this.landmarkGroup);
   }
 }

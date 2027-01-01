@@ -61,10 +61,11 @@ export class CityDistrictBuilder {
     const originZ = cz * size;
     const rng = mulberry32((cx * 92821) ^ (cz * 68917) ^ 313);
 
-    // Streetlamps along main coastal boulevard
+    // Streetlamps & overhead Vice City gantry signs along main coastal boulevard
     this.addBoulevardStreetlamps(group, originX, originZ, half);
+    this.addBoulevardGantrySigns(group, chunkKey, originX, originZ, half);
 
-    // Landmark Airport Complex (Control Tower, Terminal, Hangars)
+    // Landmark Airport Complex (Control Tower, Terminal, Hangars, Parked Jetliner)
     this.addAirportBuildingsForChunk(group, chunkKey, originX, originZ, half);
 
     // Tall Industrial Port Gantry Cranes in the harbor
@@ -72,13 +73,19 @@ export class CityDistrictBuilder {
       this.addPortGantryCrane(group, chunkKey, 56, 1.85, originZ);
     }
 
+    // Tropical Keys & Northern Barrier Island Resort Cabanas, Villas & Wooden Piers (x = 110..260)
+    if (originX >= 80 && originX <= 260 && (originZ < -140 || originZ > 140)) {
+      this.addIslandResortsAndPiers(group, chunkKey, originX, originZ, half, rng);
+    }
+
     // Skip heavy urban placement in pure ocean or deep mountain/wetland areas
     if (originX > 110 || originX < -240) {
       return group;
     }
 
-    // Coastal beachfront umbrellas near the golden shoreline
+    // Coastal beachfront umbrellas & Vice City lifeguard watchtowers near the golden shoreline
     this.addBeachUmbrellas(group, originX, originZ, half, rng);
+    this.addLifeguardTowers(group, chunkKey, originX, originZ, half, rng);
 
     // Building block slots pushed cleanly outside the widened 32m boulevard + sidewalks
     const candidateSlots: [number, number][] = [];
@@ -253,6 +260,42 @@ export class CityDistrictBuilder {
       bGroup.add(spire);
     }
 
+    // 5. Iconic Vice City Art-Deco glowing neon cornice bands & vertical accent fins
+    const neonPool = [
+      this.materials.neonPink,
+      this.materials.neonCyan,
+      this.materials.neonSunset,
+      this.materials.neonGold,
+    ];
+    const primaryNeon = neonPool[Math.floor(rng() * neonPool.length)];
+    const secondaryNeon = neonPool[(Math.floor(rng() * neonPool.length) + 1) % neonPool.length];
+
+    // Horizontal podium neon trim
+    const podiumTrim = new THREE.Mesh(
+      new THREE.BoxGeometry(w * 1.075, 0.34, d * 1.075),
+      primaryNeon,
+    );
+    podiumTrim.position.y = podiumH + 0.1;
+    bGroup.add(podiumTrim);
+
+    // Rooftop stepped crown glowing band on commercial & beachfront Art-Deco hotels
+    if (h > 14) {
+      const crownTrim = new THREE.Mesh(
+        new THREE.BoxGeometry(w * 0.74, 0.36, d * 0.74),
+        secondaryNeon,
+      );
+      crownTrim.position.y = h + crownH * 0.78;
+      bGroup.add(crownTrim);
+    }
+
+    // Vertical neon accent stripe facing the ocean/boulevard on Art-Deco hotels
+    if (!isGlass && h > 13 && rng() > 0.25) {
+      const finH = bodyH * 0.78;
+      const fin = new THREE.Mesh(new THREE.BoxGeometry(0.42, finH, 0.85), primaryNeon);
+      fin.position.set(w * 0.5 + 0.18, podiumH + bodyH * 0.5, 0);
+      bGroup.add(fin);
+    }
+
     group.add(bGroup);
 
     // Exact Rapier static box collider for building collisions
@@ -364,6 +407,94 @@ export class CityDistrictBuilder {
         group.add(body, arch);
         this.physics.addChunkBox(chunkKey, hx, gy + 4.5, hz, 13, 4.5, 15);
       }
+    }
+
+    // Parked Commercial Passenger Jetliner on the apron parallel to the terminal at (-274, 445)
+    // Wing X ∈ [-287, -261] clears runway (-293) and terminal (-260) cleanly!
+    const jx = -274;
+    const jz = 445;
+    if (Math.abs(jx - originX) <= half && Math.abs(jz - originZ) <= half) {
+      const jet = new THREE.Group();
+      jet.position.set(jx, gy, jz);
+      jet.rotation.y = 0; // Parked parallel to the main runway
+
+      // Fuselage
+      const fuselage = new THREE.Mesh(
+        new THREE.CylinderGeometry(2.1, 2.1, 26, 14),
+        this.materials.yachtWhite,
+      );
+      fuselage.rotation.x = Math.PI / 2;
+      fuselage.position.y = 3.2;
+      fuselage.castShadow = true;
+      jet.add(fuselage);
+
+      // Nose cone
+      const nose = new THREE.Mesh(
+        new THREE.ConeGeometry(2.1, 4.6, 14),
+        this.materials.yachtWhite,
+      );
+      nose.rotation.x = Math.PI / 2;
+      nose.position.set(0, 3.2, 15.3);
+      jet.add(nose);
+
+      // Dark cockpit windshield strip
+      const cockpit = new THREE.Mesh(
+        new THREE.BoxGeometry(2.3, 0.7, 1.4),
+        this.materials.glassTowers[0],
+      );
+      cockpit.position.set(0, 4.15, 13.6);
+      jet.add(cockpit);
+
+      // Swept main wings
+      const wing = new THREE.Mesh(
+        new THREE.BoxGeometry(26, 0.42, 4.6),
+        this.materials.guardrailMetal,
+      );
+      wing.position.set(0, 2.6, 0.4);
+      wing.castShadow = true;
+      jet.add(wing);
+
+      // Twin under-wing jet engine nacelles
+      for (const side of [-1, 1]) {
+        const eng = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.95, 0.85, 3.6, 10),
+          this.materials.concrete,
+        );
+        eng.rotation.x = Math.PI / 2;
+        eng.position.set(side * 5.8, 1.75, 1.2);
+        eng.castShadow = true;
+        jet.add(eng);
+
+        const nav = new THREE.Mesh(
+          new THREE.SphereGeometry(0.28, 6, 6),
+          side < 0 ? this.materials.neonPink : this.materials.neonCyan,
+        );
+        nav.position.set(side * 13.1, 2.65, 0.4);
+        jet.add(nav);
+      }
+
+      // Tail horizontal stabilizer + vertical Vice City accent tailfin
+      const hTail = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.28, 2.6), this.materials.guardrailMetal);
+      hTail.position.set(0, 3.6, -11.4);
+      jet.add(hTail);
+      const vTail = new THREE.Mesh(new THREE.BoxGeometry(0.38, 6.2, 4.2), this.materials.neonPink);
+      vTail.position.set(0, 6.4, -11.1);
+      vTail.castShadow = true;
+      jet.add(vTail);
+
+      // Landing gear struts
+      for (const [gx, gz] of [
+        [0, 11.2],
+        [-2.8, -0.5],
+        [2.8, -0.5],
+      ]) {
+        const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 1.8, 6), this.materials.lampPole);
+        strut.position.set(gx, 0.9, gz);
+        jet.add(strut);
+      }
+
+      group.add(jet);
+      this.physics.addChunkBox(chunkKey, jx, gy + 2.8, jz, 3.2, 2.8, 13.5);
     }
   }
 
@@ -549,6 +680,222 @@ export class CityDistrictBuilder {
     poles.computeBoundingSphere();
     canopies.computeBoundingSphere();
     group.add(poles, canopies);
+  }
+
+  /** High-clearance Vice City neon overhead highway gantry signs spanning the coastal boulevard */
+  private addBoulevardGantrySigns(
+    group: THREE.Group,
+    chunkKey: string,
+    originX: number,
+    originZ: number,
+    half: number,
+  ): void {
+    const gantryZ = Math.round(originZ / 320) * 320;
+    if (Math.abs(gantryZ - originZ) > half - 10) return;
+    if (Math.abs(gantryZ) > 4800) return;
+    const crossMod = Math.abs((((gantryZ + 80) % 160) + 160) % 160 - 80);
+    if (crossMod < 24) return;
+    const f = getBoulevardFrame(gantryZ);
+    if (Math.abs(f.x - originX) > half + 12) return;
+    if (isNearAnyBridge(f.x, f.z, 12)) return;
+
+    const legSpan = WORLD_CONFIG.roadWidthMain * 0.5 + WORLD_CONFIG.sidewalkWidth + 1.8;
+    const gantry = new THREE.Group();
+    const gy = getBoulevardSurfaceY(f.x, f.z);
+    gantry.position.set(f.x, gy, f.z);
+    gantry.rotation.y = f.yaw;
+
+    // Outer steel support legs placed cleanly outside sidewalks
+    for (const side of [-1, 1]) {
+      const leg = new THREE.Mesh(
+        new THREE.BoxGeometry(0.65, 8.2, 0.65),
+        this.materials.guardrailMetal,
+      );
+      leg.position.set(side * legSpan, 4.1, 0);
+      leg.castShadow = true;
+      gantry.add(leg);
+
+      this.physics.addChunkBox(
+        chunkKey,
+        f.x + f.nx * side * legSpan,
+        gy + 4.1,
+        f.z + f.nz * side * legSpan,
+        0.55,
+        4.1,
+        0.55,
+      );
+    }
+
+    // Overhead truss beam high at 7.8m (zero road obstruction!)
+    const beam = new THREE.Mesh(
+      new THREE.BoxGeometry(legSpan * 2 + 1.0, 0.72, 0.72),
+      this.materials.guardrailMetal,
+    );
+    beam.position.set(0, 7.9, 0);
+    beam.castShadow = true;
+    gantry.add(beam);
+
+    // Wide cyan & pink illuminated Vice City boulevard directional signboards
+    const signBoard = new THREE.Mesh(
+      new THREE.BoxGeometry(11.2, 2.35, 0.36),
+      this.materials.roofDark,
+    );
+    signBoard.position.set(0, 8.15, 0.38);
+    gantry.add(signBoard);
+
+    const topGlow = new THREE.Mesh(
+      new THREE.BoxGeometry(11.35, 0.24, 0.42),
+      (Math.abs(gantryZ) / 320) % 2 === 0 ? this.materials.neonCyan : this.materials.neonPink,
+    );
+    topGlow.position.set(0, 9.36, 0.38);
+    gantry.add(topGlow);
+
+    const bottomGlow = new THREE.Mesh(
+      new THREE.BoxGeometry(11.35, 0.2, 0.42),
+      this.materials.neonGold,
+    );
+    bottomGlow.position.set(0, 6.95, 0.38);
+    gantry.add(bottomGlow);
+
+    group.add(gantry);
+  }
+
+  /** Pastel coastal beach lifeguard watchtowers spaced along the Vice Beach shoreline */
+  private addLifeguardTowers(
+    group: THREE.Group,
+    chunkKey: string,
+    originX: number,
+    originZ: number,
+    half: number,
+    rng: () => number,
+  ): void {
+    const towerZ = Math.round(originZ / 220) * 220;
+    if (Math.abs(towerZ - originZ) > half - 10 || Math.abs(towerZ) > 2200) return;
+    const coastX = getCoastlineX(towerZ);
+    const wx = coastX - 11.5;
+    if (Math.abs(wx - originX) > half) return;
+    if (isOnRoad(wx, towerZ) || isNearAnyBridge(wx, towerZ, 12)) return;
+    const wy = getTerrainHeight(wx, towerZ);
+    if (wy < 0.65 || wy > 2.8) return;
+
+    const pastelMats = [this.materials.neonPink, this.materials.neonCyan, this.materials.neonSunset];
+    const accent = pastelMats[Math.floor(rng() * pastelMats.length)];
+    const tower = new THREE.Group();
+    tower.position.set(wx, wy, towerZ);
+
+    // Timber stilts
+    for (const sx of [-1.2, 1.2]) {
+      for (const sz of [-1.2, 1.2]) {
+        const post = new THREE.Mesh(
+          new THREE.BoxGeometry(0.24, 3.0, 0.24),
+          this.materials.woodBoardwalk,
+        );
+        post.position.set(sx, 1.5, sz);
+        post.castShadow = true;
+        tower.add(post);
+      }
+    }
+    // Observation deck
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.25, 3.6), this.materials.woodBoardwalk);
+    deck.position.y = 3.0;
+    tower.add(deck);
+    // Pastel cabin hut
+    const hut = new THREE.Mesh(new THREE.BoxGeometry(2.6, 2.2, 2.6), this.materials.yachtWhite);
+    hut.position.y = 4.2;
+    hut.castShadow = true;
+    tower.add(hut);
+    // Sloped neon-trimmed beach roof
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(2.6, 1.15, 4), accent);
+    roof.rotation.y = Math.PI * 0.25;
+    roof.position.y = 5.85;
+    roof.castShadow = true;
+    tower.add(roof);
+
+    group.add(tower);
+    this.physics.addChunkBox(chunkKey, wx, wy + 2.4, towerZ, 1.6, 2.4, 1.6);
+  }
+
+  /** Populates the 7-island Tropical Keys & Northern Barrier Islands with villas, cabanas & wooden piers */
+  private addIslandResortsAndPiers(
+    group: THREE.Group,
+    chunkKey: string,
+    originX: number,
+    originZ: number,
+    half: number,
+    rng: () => number,
+  ): void {
+    const slotOffsets: [number, number][] = [
+      [124, -40],
+      [124, 40],
+      [196, -42],
+      [196, 42],
+      [212, 0],
+    ];
+    for (const [bx, dz] of slotOffsets) {
+      const bz = originZ + dz;
+      if (Math.abs(bx - originX) > half) continue;
+      if (Math.abs(bx - WORLD_CONFIG.bridgeCenterX) < 24) continue; // Keep Keys highway 100% clear!
+      if (isOnRoad(bx, bz) || isNearAnyBridge(bx, bz, 14)) continue;
+      const gy = getTerrainHeight(bx, bz);
+      if (gy < 1.1 || gy > 4.2) continue;
+
+      const villa = new THREE.Group();
+      villa.position.set(bx, gy, bz);
+
+      const isPierSide = bx < 140;
+      const neonChoice =
+        rng() > 0.5 ? this.materials.neonCyan : rng() > 0.5 ? this.materials.neonPink : this.materials.neonSunset;
+
+      // Pastel beach villa / resort cabana
+      const w = 10 + rng() * 5;
+      const d = 10 + rng() * 4;
+      const h = 4.6 + rng() * 4.5;
+      const base = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), this.materials.yachtWhite);
+      base.position.y = h * 0.5;
+      base.castShadow = true;
+      base.receiveShadow = true;
+      villa.add(base);
+
+      // Neon beachfront fascia trim
+      const trim = new THREE.Mesh(new THREE.BoxGeometry(w + 0.3, 0.32, d + 0.3), neonChoice);
+      trim.position.y = h - 0.15;
+      villa.add(trim);
+
+      // Tropical sloped roof
+      const roof = new THREE.Mesh(
+        new THREE.ConeGeometry(Math.max(w, d) * 0.72, 2.2, 4),
+        this.materials.woodBoardwalk,
+      );
+      roof.rotation.y = Math.PI * 0.25;
+      roof.position.y = h + 1.1;
+      roof.castShadow = true;
+      villa.add(roof);
+
+      group.add(villa);
+      this.physics.addChunkBox(chunkKey, bx, gy + h * 0.5, bz, w * 0.5, h * 0.5, d * 0.5);
+
+      // Wooden boat dock extending toward the turquoise lagoon on west-facing island shores
+      if (isPierSide && rng() > 0.45) {
+        const pierLen = 14;
+        const pier = new THREE.Mesh(
+          new THREE.BoxGeometry(pierLen, 0.35, 3.6),
+          this.materials.woodBoardwalk,
+        );
+        pier.position.set(bx - w * 0.5 - pierLen * 0.5, 0.85, bz);
+        pier.receiveShadow = true;
+        group.add(pier);
+        for (const pxOff of [-4, -10]) {
+          for (const pzOff of [-1.4, 1.4]) {
+            const piling = new THREE.Mesh(
+              new THREE.CylinderGeometry(0.18, 0.2, 3.6, 6),
+              this.materials.woodBoardwalk,
+            );
+            piling.position.set(bx - w * 0.5 + pxOff, -0.5, bz + pzOff);
+            group.add(piling);
+          }
+        }
+      }
+    }
   }
 
   dispose(): void {

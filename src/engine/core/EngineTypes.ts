@@ -35,6 +35,8 @@ export interface EngineTelemetry {
   collisionCount: number;
   glbLoadedCount: number;
   glbErrors: string[];
+  checkpointsReached: number;
+  checkpointsTotal: number;
 }
 
 export interface LoadingProgress {
