@@ -1,0 +1,6 @@
+{
+  "name": "مراسي الساحل — محرك العالم المفتوح",
+  "description": "محاكي قيادة سيارات ثلاثي الأبعاد بعالم مفتوح ساحلي مبني بمحرك احترافي باستخدام Three.js وRapier Physics وTypeScript، يدعم تحميل المناطق ديناميكياً ودورة الليل والنهار وخامات PBR.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
