@@ -67,12 +67,15 @@ export class VehicleController {
     this.rig.bodyGroup.rotation.x = this.physics.bodyPitchRad;
     this.rig.bodyGroup.rotation.z = this.physics.bodyRollRad;
 
-    // Articulated wheel suspension, steering & rolling rotation (0.50 compression = exact 0.36 hub = tire bottom flush at 0.00m)
+    // Articulated wheel suspension, steering & rolling rotation (staticCompression = exact 0.36 hub = tire bottom flush at 0.00m)
     for (let i = 0; i < 4; i++) {
       const ws = this.physics.wheels[i];
       const pivot = this.rig.wheelPivots[i];
       const mesh = this.rig.wheelMeshes[i];
-      const suspOffset = Math.max(-0.18, Math.min(0.18, (ws.suspensionCompression - 0.5) * this.physics.restLength));
+      const suspOffset = Math.max(
+        -0.14,
+        Math.min(0.20, (ws.suspensionCompression - this.physics.staticCompression) * this.physics.restLength),
+      );
       pivot.position.y = this.physics.wheelRadius + suspOffset;
       pivot.rotation.y = ws.steerAngle;
       mesh.rotation.x = -ws.spinAngle;

@@ -2,7 +2,12 @@ import * as THREE from 'three';
 import { MaterialLibrary } from '../rendering/MaterialLibrary';
 import { mulberry32 } from '../../utils/MathUtils';
 import { getCoastlineX, getTerrainHeight, isInWetlands, isInsideAirport, isOnRoad } from './WorldMath';
-import { getBoulevardFrame, getBoulevardLateralOffset, isNearAnyBridge } from './CurvedRoadMath';
+import {
+  getBoulevardFrame,
+  getBoulevardLateralOffset,
+  getBoulevardSurfaceY,
+  isNearAnyBridge,
+} from './CurvedRoadMath';
 import { WORLD_CONFIG } from '../../config/WorldConfig';
 
 /**
@@ -67,16 +72,14 @@ export class FoliageSystem {
         const wx = f.x + f.nx * side * palmRowOffset;
         const wzFinal = f.z + f.nz * side * palmRowOffset;
         if (Math.abs(wx - originX) <= half && !isNearAnyBridge(wx, wzFinal, 6)) {
-          const hy = getTerrainHeight(wx, wzFinal);
-          if (hy > 0.5) {
-            palmTransforms.push({
-              x: wx,
-              y: hy - 0.1,
-              z: wzFinal,
-              scale: 0.85 + rng() * 0.35,
-              rotY: rng() * Math.PI * 2,
-            });
-          }
+          const hy = getBoulevardSurfaceY(wx, wzFinal) + 0.14;
+          palmTransforms.push({
+            x: wx,
+            y: hy - 0.08,
+            z: wzFinal,
+            scale: 0.85 + rng() * 0.35,
+            rotY: rng() * Math.PI * 2,
+          });
         }
       }
     }

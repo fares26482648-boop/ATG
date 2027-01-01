@@ -54,7 +54,7 @@ export class RoadSystem {
       sampleCenterX,
       getBoulevardCenterX(originZ + half),
     );
-    if (originX + half >= minBX - 28 && originX - half <= maxBX + 28) {
+    if (Math.abs(originZ) < 5400 && originX + half >= minBX - 28 && originX - half <= maxBX + 28) {
       // Only build the boulevard once inside the chunk owning its midpoint X
       const ownerCx = Math.round(sampleCenterX / size);
       if (cx === ownerCx) {
@@ -62,8 +62,8 @@ export class RoadSystem {
       }
     }
 
-    // 2. Secondary Inland Commercial Avenue (x = -120)
-    if (Math.abs(originX + 120) < half + 12 && Math.abs(originZ) < 1150) {
+    // 2. Secondary Inland Commercial Avenue (x = -120, z = -4800..4800)
+    if (Math.abs(originX + 120) < half + 12 && Math.abs(originZ) < 4800) {
       const roadGeo = new THREE.PlaneGeometry(WORLD_CONFIG.roadWidthSecondary, size, 1, 1);
       roadGeo.rotateX(-Math.PI / 2);
       const uv = roadGeo.attributes.uv;
@@ -75,7 +75,7 @@ export class RoadSystem {
       this.physics.addChunkBox(
         chunkKey,
         -120,
-        roadY - 0.14,
+        roadY - 0.17,
         originZ,
         WORLD_CONFIG.roadWidthSecondary * 0.5,
         0.15,
@@ -86,11 +86,16 @@ export class RoadSystem {
       );
     }
 
-    // 3. East-West Cross Streets every 160m (z = ..., -160, 0, 160, ...)
+    // 3. East-West Cross Streets (dense every 160m in metro & North Town, every 320m in rural corridor)
     const crossZ = Math.round(originZ / 160) * 160;
-    if (Math.abs(crossZ - originZ) <= half && originX >= -240 && originX <= 120) {
+    const denseCross =
+      Math.abs(crossZ) < 880 ||
+      (crossZ >= WORLD_CONFIG.northTownMinZ - 80 && crossZ <= WORLD_CONFIG.northTownMaxZ + 80);
+    const allowThisCross =
+      denseCross || Math.abs((((crossZ + 160) % 320) + 320) % 320 - 160) <= 10;
+    if (allowThisCross && Math.abs(crossZ - originZ) <= half && originX >= -240 && originX <= 120 && Math.abs(crossZ) < 4800) {
       const startX = Math.max(-210, originX - half);
-      const endX = Math.min(Math.max(getCoastlineX(crossZ) - 10, getBoulevardCenterX(crossZ) + 20), originX + half);
+      const endX = Math.min(Math.max(getCoastlineX(crossZ) - 24, getBoulevardCenterX(crossZ) + 18), originX + half);
       const lengthX = endX - startX;
       if (lengthX > 8) {
         const roadGeo = new THREE.PlaneGeometry(lengthX, WORLD_CONFIG.roadWidthSecondary, 1, 1);
@@ -102,7 +107,7 @@ export class RoadSystem {
         this.physics.addChunkBox(
           chunkKey,
           (startX + endX) * 0.5,
-          roadY - 0.13,
+          roadY - 0.17,
           crossZ,
           lengthX * 0.5,
           0.15,
@@ -114,16 +119,47 @@ export class RoadSystem {
       }
     }
 
+    // 3b. Cross-State Grand Highways: West Highlands Highway (z = -1600) & South Wetlands Parkway (z = 1600)
+    for (const hwyZ of [WORLD_CONFIG.northHighwayZ, WORLD_CONFIG.southHighwayZ]) {
+      if (Math.abs(hwyZ - originZ) <= half) {
+        const hx0 = Math.max(WORLD_CONFIG.westHighwayEndX, originX - half);
+        const hx1 = Math.min(WORLD_CONFIG.bridgeCenterX + 10, originX + half);
+        if (hx1 > hx0 + 2) {
+          const len = hx1 - hx0;
+          const hGeo = new THREE.PlaneGeometry(len, WORLD_CONFIG.roadWidthSecondary, 1, 1);
+          hGeo.rotateX(-Math.PI / 2);
+          const hUv = hGeo.attributes.uv;
+          for (let i = 0; i < hUv.count; i++) hUv.setX(i, hUv.getX(i) * (len / 32));
+          const hMesh = new THREE.Mesh(hGeo, this.materials.roadPlain);
+          hMesh.position.set((hx0 + hx1) * 0.5, roadY + 0.018, hwyZ);
+          hMesh.receiveShadow = true;
+          group.add(hMesh);
+          this.physics.addChunkBox(
+            chunkKey,
+            (hx0 + hx1) * 0.5,
+            roadY - 0.17,
+            hwyZ,
+            len * 0.5,
+            0.15,
+            WORLD_CONFIG.roadWidthSecondary * 0.5,
+            0,
+            0.94,
+            0.02,
+          );
+        }
+      }
+    }
+
     // 4. All 3 Coastal Bridges (Cable-Stayed Main + North Bay Curved + South Bay Curved Arch)
     for (const bridge of COASTAL_BRIDGES) {
       this.addBridgeSegmentsForChunk(group, chunkKey, bridge, cx, cz, size);
     }
 
-    // 5. Flat causeway island & Southern Tropical Keys Highway (x = 160, z = -520..1180)
+    // 5. Extended North Barrier Bay & Southern 7-Island Keys Highway (x = 160, z = -2400..4800)
     const bx = WORLD_CONFIG.bridgeCenterX;
     if (Math.round(bx / size) === cx) {
       for (const [aMin, aMax] of [
-        [-520, WORLD_CONFIG.bridgeStartZ],
+        [WORLD_CONFIG.northCausewayEndZ, WORLD_CONFIG.bridgeStartZ],
         [WORLD_CONFIG.bridgeEndZ, WORLD_CONFIG.keysEndZ],
       ]) {
         const s0 = Math.max(originZ - half, aMin);
@@ -139,7 +175,7 @@ export class RoadSystem {
           this.physics.addChunkBox(
             chunkKey,
             bx,
-            roadY - 0.13,
+            roadY - 0.17,
             (s0 + s1) * 0.5,
             WORLD_CONFIG.roadWidthSecondary * 0.5,
             0.15,
@@ -162,7 +198,7 @@ export class RoadSystem {
       plaza.position.set(34, 1.85 + 0.08, -40);
       plaza.receiveShadow = true;
       group.add(plaza);
-      this.physics.addChunkBox(chunkKey, 34, 1.91, -40, 12, 0.2, 12, 0, 0.85, 0.02);
+      this.physics.addChunkBox(chunkKey, 34, 1.88, -40, 11.5, 0.16, 11.5, 0, 0.88, 0.02);
     }
 
     return group;
@@ -193,7 +229,7 @@ export class RoadSystem {
       apron.position.set(cxA, roadY - 0.005, czA);
       apron.receiveShadow = true;
       group.add(apron);
-      this.physics.addChunkBox(chunkKey, cxA, roadY - 0.135, czA, w * 0.5, 0.15, d * 0.5, 0, 0.94, 0.02);
+      this.physics.addChunkBox(chunkKey, cxA, roadY - 0.17, czA, w * 0.5, 0.15, d * 0.5, 0, 0.94, 0.02);
     }
 
     // Marked runway strip
@@ -250,7 +286,7 @@ export class RoadSystem {
         access.position.set((ax0 + ax1) * 0.5, roadY + 0.02, ap.centerZ);
         access.receiveShadow = true;
         group.add(access);
-        this.physics.addChunkBox(chunkKey, (ax0 + ax1) * 0.5, roadY - 0.13, ap.centerZ, len * 0.5, 0.15, 9, 0, 0.93, 0.02);
+        this.physics.addChunkBox(chunkKey, (ax0 + ax1) * 0.5, roadY - 0.17, ap.centerZ, len * 0.5, 0.15, 9, 0, 0.93, 0.02);
       }
     }
   }
@@ -369,9 +405,9 @@ export class RoadSystem {
       // Cross-street gap at every 160m intersection
       const crossMod = Math.abs((((mz + 80) % 160) + 160) % 160 - 80);
       if (crossMod > 15) {
-        const medianGeo = new THREE.BoxGeometry(0.65, 0.16, segLen + 0.15);
+        const medianGeo = new THREE.BoxGeometry(0.65, 0.14, segLen + 0.15);
         const median = new THREE.Mesh(medianGeo, this.materials.concrete);
-        median.position.set(mx, roadY + 0.06, mz);
+        median.position.set(mx, getBoulevardSurfaceY(mx, mz) + 0.05, mz);
         median.rotation.y = segYaw;
         median.receiveShadow = true;
         group.add(median);
@@ -383,11 +419,11 @@ export class RoadSystem {
       this.physics.addChunkOrientedBox(
         chunkKey,
         mx,
-        getBoulevardSurfaceY(mx, mz) - 0.15,
+        getBoulevardSurfaceY(mx, mz) - 0.17,
         mz,
         halfRoad + swW,
         0.15,
-        segLen * 0.5 + 0.35,
+        segLen * 0.5 + 0.12,
         _quat.x,
         _quat.y,
         _quat.z,
@@ -426,6 +462,15 @@ export class RoadSystem {
     cz: number,
     size: number,
   ): void {
+    const half = size * 0.5;
+    if (
+      cx * size + half < bridge.minX ||
+      cx * size - half > bridge.maxX ||
+      cz * size + half < bridge.minZ ||
+      cz * size - half > bridge.maxZ
+    ) {
+      return;
+    }
     const samples = bridge.samples;
     const deckW = bridge.width;
     const railH = 1.25;
@@ -551,15 +596,15 @@ export class RoadSystem {
         }
       }
 
-      // Full 3D quaternion-oriented Rapier deck collider so climbing/banking is silky smooth
+      // Full 3D quaternion-oriented Rapier deck collider recessed 0.02m below analytical tire surface
       this.physics.addChunkOrientedBox(
         chunkKey,
         mx,
-        my - 0.41,
+        my - 0.44,
         mz,
         deckW * 0.5,
         0.42,
-        slopeLen * 0.5 + 0.45,
+        slopeLen * 0.5 + 0.12,
         _quat.x,
         _quat.y,
         _quat.z,
@@ -568,19 +613,30 @@ export class RoadSystem {
         0.02,
       );
 
-      // Physical guardrail side walls on elevated bridge spans (keep ramp mouths wide open!)
+      // Physical guardrail side walls on elevated bridge spans (never placed across intersecting roads!)
       if (i >= 2 && i < samples.length - 3) {
         for (const side of [-1, 1]) {
-          const offX = ((a.nx + b.nx) * 0.5) * side * (deckW * 0.5 + 0.1);
-          const offZ = ((a.nz + b.nz) * 0.5) * side * (deckW * 0.5 + 0.1);
+          const offX = ((a.nx + b.nx) * 0.5) * side * (deckW * 0.5 + 0.28);
+          const offZ = ((a.nz + b.nz) * 0.5) * side * (deckW * 0.5 + 0.28);
+          const rx = mx + offX;
+          const rz = mz + offZ;
+          // Skip guardrail colliders wherever the bridge ramp merges with boulevard, causeway, or cross streets
+          if (my < 6.5) {
+            const onBoul = Math.abs(rx - getBoulevardCenterX(rz)) <= WORLD_CONFIG.roadWidthMain * 0.5 + 1.5;
+            const onCause = Math.abs(rx - WORLD_CONFIG.bridgeCenterX) <= WORLD_CONFIG.roadWidthSecondary * 0.5 + 2.0 &&
+              rz >= WORLD_CONFIG.northCausewayEndZ && rz <= WORLD_CONFIG.keysEndZ;
+            const modZ = Math.abs((((rz + 80) % 160) + 160) % 160 - 80);
+            const onCross = modZ <= WORLD_CONFIG.roadWidthSecondary * 0.5 + 1.5 && rx >= -210 && rx <= 95;
+            if (onBoul || onCause || onCross) continue;
+          }
           this.physics.addChunkOrientedBox(
             chunkKey,
-            mx + offX,
+            rx,
             my + railH * 0.55,
-            mz + offZ,
-            0.25,
+            rz,
+            0.22,
             railH * 0.55,
-            slopeLen * 0.5 + 0.3,
+            slopeLen * 0.5 + 0.12,
             _quat.x,
             _quat.y,
             _quat.z,
@@ -606,9 +662,9 @@ export class RoadSystem {
     cz: number,
     size: number,
   ): void {
-    const pylonIndices = [11, 25];
+    const pylonIndices = [13, 27];
     const deckW = bridge.width;
-    const halfW = deckW * 0.5 + 1.0;
+    const halfW = deckW * 0.5 + 2.2;
 
     for (const pIdx of pylonIndices) {
       const p: BridgeSample | undefined = bridge.samples[pIdx];
@@ -688,7 +744,7 @@ export class RoadSystem {
     roadY: number,
     cz: number,
   ): void {
-    const span = WORLD_CONFIG.roadWidthMain + 10;
+    const span = WORLD_CONFIG.roadWidthMain + 12;
     const len = 38;
     const height = 8.4;
 

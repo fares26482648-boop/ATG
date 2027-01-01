@@ -15,22 +15,28 @@ export const WORLD_CONFIG = {
   beachCoastX: 84, // Coastline runs roughly near x = 84..104 with organic curve
   channelWidth: 68, // Coastal lagoon channel under the bridge
   mountainStartX: -220,
-  maxWorldHalfExtent: 4000, // Expansive 8km x 8km open coastal peninsula & archipelago with chunk streaming
+  maxWorldHalfExtent: 6000, // Full GTA 6 / Leonida scale: 12 km x 12 km (144 km²) streamed open world!
+  northCausewayEndZ: -2400,
+  westHighwayEndX: -2400,
+  northHighwayZ: -1600,
+  southHighwayZ: 1600,
+  northTownMinZ: -2700,
+  northTownMaxZ: -1850,
   airport: {
     centerX: -310,
     centerZ: 420,
     runwayHalfWidth: 17,
-    runwayHalfLength: 175, // 350m marked international runway!
+    runwayHalfLength: 175, // 350m marked international runway
     apronMinX: -360,
     apronMaxX: -220,
     apronMinZ: 240,
     apronMaxZ: 600,
   },
   keysStartZ: 420,
-  keysEndZ: 1180,
+  keysEndZ: 4800, // Sweeping 4.8 km tropical Keys archipelago highway!
   fixedTimestep: 1 / 60,
   maxPhysicsSubsteps: 4,
-  gravity: -16.5, // Tuned automotive gravity for grounded weighty feel
+  gravity: -9.81, // True real-world Earth gravity for authentic crest weightlessness & jump arcs
   assetPaths: {
     coastalPavilion: '/assets/models/coastal_pavilion.glb',
     harborLighthouse: '/assets/models/harbor_lighthouse.glb',
@@ -48,18 +54,22 @@ export type DistrictType =
   | 'plaza'
   | 'airport'
   | 'wetlands'
-  | 'keys';
+  | 'keys'
+  | 'north_town'
+  | 'highlands_lake';
 
 export const DISTRICT_LABELS: Record<DistrictType, string> = {
   coastal: 'الواجهة البحرية والشاطئ',
   commercial: 'وسط المدينة والأبراج',
   residential: 'الأحياء السكنية والفلل',
   industrial: 'الميناء الصناعي والرافعات',
-  hills: 'المرتفعات والجبال الساحلية',
+  hills: 'المرتفعات والجبال الغربية',
   ocean: 'الخليج البحري',
   bridge: 'الجسر الساحلي',
   plaza: 'ساحة المراسي',
   airport: 'المطار الدولي والمدرج',
   wetlands: 'الأراضي الرطبة والمستنقعات',
-  keys: 'جزر الكيز الجنوبية',
+  keys: 'أرخبيل جزر الكيز الجنوبية',
+  north_town: 'بورت جيلهورن الشمالية',
+  highlands_lake: 'بحيرة المرتفعات والجبال',
 };

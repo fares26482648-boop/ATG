@@ -15,6 +15,7 @@ import {
   getBoulevardCenterX,
   getBoulevardFrame,
   getBoulevardLateralOffset,
+  getBoulevardSurfaceY,
   isNearAnyBridge,
 } from './CurvedRoadMath';
 
@@ -89,16 +90,36 @@ export class CityDistrictBuilder {
 
     const containerMatrices: { x: number; y: number; z: number; rotY: number; colorHex: number }[] = [];
 
+    const isFootprintClear = (bx: number, bz: number, padX: number, padZ: number): boolean => {
+      const checks: [number, number][] = [
+        [bx, bz],
+        [bx - padX, bz - padZ],
+        [bx + padX, bz - padZ],
+        [bx - padX, bz + padZ],
+        [bx + padX, bz + padZ],
+        [bx - padX, bz],
+        [bx + padX, bz],
+        [bx, bz - padZ],
+        [bx, bz + padZ],
+      ];
+      for (const [cxp, czp] of checks) {
+        if (isOnRoad(cxp, czp)) return false;
+        if (isNearAnyBridge(cxp, czp, 12)) return false;
+        if (isInsideAirport(cxp, czp, 14)) return false;
+        if (Math.abs(getBoulevardLateralOffset(cxp, czp)) < WORLD_CONFIG.roadWidthMain * 0.5 + WORLD_CONFIG.sidewalkWidth + 5.0) {
+          return false;
+        }
+      }
+      return true;
+    };
+
     for (const [bx, bz] of candidateSlots) {
-      if (isOnRoad(bx, bz)) continue;
-      if (isNearAnyBridge(bx, bz, 12)) continue; // Keep all bridge ramps & approaches unobstructed
-      if (isInsideAirport(bx, bz, 16)) continue; // Keep runway & apron unobstructed
+      if (bx < -195) continue; // Keep hills natural & clear of cross-street west ends
+      if (!isFootprintClear(bx, bz, 17, 17)) continue;
       if (isInWetlands(bx, bz)) continue;
-      if (Math.abs(getBoulevardLateralOffset(bx, bz)) < WORLD_CONFIG.roadWidthMain * 0.5 + 18) continue;
-      if (Math.hypot(bx - 34, bz + 40) < 28) continue; // Keep GLB pavilion plaza clear
+      if (Math.hypot(bx - 34, bz + 40) < 30) continue; // Keep GLB pavilion plaza clear
       const coastX = getCoastlineX(bz);
       if (bx > coastX - 24) continue; // Keep open sandy beach unobstructed
-      if (bx < -195) continue; // Keep hills natural
 
       const gy = getTerrainHeight(bx, bz);
       if (gy < 1.2 || gy > 9.0) continue;
@@ -123,6 +144,11 @@ export class CityDistrictBuilder {
             }
           }
         }
+      } else if (district === 'north_town') {
+        const w = 16 + rng() * 10;
+        const d = 16 + rng() * 10;
+        const h = bx < -60 ? 22 + rng() * 28 : 12 + rng() * 18;
+        this.addCompositeBuilding(group, chunkKey, bx, gy, bz, w, h, d, bx < -80 && rng() > 0.4, rng);
       } else if (district === 'commercial' && bx < -18) {
         // Upgraded downtown skyline with taller flagship glass towers up to ~88m
         const w = 18 + rng() * 11;
@@ -131,7 +157,7 @@ export class CityDistrictBuilder {
         const h = isCoreDowntown ? 46 + rng() * 42 : bx < -60 ? 28 + rng() * 36 : 18 + rng() * 26;
         const isGlass = bx < -48 && rng() > 0.28;
         this.addCompositeBuilding(group, chunkKey, bx, gy, bz, w, h, d, isGlass, rng);
-      } else {
+      } else if (Math.abs(bz) < 1100 || (bz >= WORLD_CONFIG.northTownMinZ && bz <= WORLD_CONFIG.northTownMaxZ)) {
         const w = 16 + rng() * 10;
         const d = 16 + rng() * 10;
         const h = 11 + rng() * 18;
@@ -369,7 +395,12 @@ export class CityDistrictBuilder {
     cabin.position.set(8, 24.5, 0);
     crane.add(cabin);
     group.add(crane);
-    this.physics.addChunkBox(chunkKey, x, groundY + 13, z, 5.5, 13, 6.5);
+    // Individual leg colliders leave the wide drive-through bay underneath 100% open!
+    for (const lx of [-5, 5]) {
+      for (const lz of [-6, 6]) {
+        this.physics.addChunkBox(chunkKey, x + lx, groundY + 13, z + lz, 0.7, 13, 0.7);
+      }
+    }
   }
 
   private addBoulevardStreetlamps(
@@ -406,7 +437,7 @@ export class CityDistrictBuilder {
     const dummy = new THREE.Object3D();
 
     positions.forEach((p, idx) => {
-      const gy = 1.85;
+      const gy = getBoulevardSurfaceY(p.x, p.z) + 0.16;
       dummy.position.set(p.x, gy, p.z);
       dummy.rotation.set(0, p.yaw, 0);
       dummy.scale.setScalar(1);
@@ -428,6 +459,44 @@ export class CityDistrictBuilder {
     arms.computeBoundingSphere();
     bulbs.computeBoundingSphere();
     group.add(poles, arms, bulbs);
+
+    // Glowing highway curve warning chevron markers on sharper sweeping bends
+    const chevronSpots: { x: number; y: number; z: number; yaw: number }[] = [];
+    for (let lz = -half + 12; lz <= half - 12; lz += 22) {
+      const wz = originZ + lz;
+      const crossMod = Math.abs((((wz + 80) % 160) + 160) % 160 - 80);
+      if (crossMod < 20) continue;
+      const f = getBoulevardFrame(wz);
+      if (Math.abs(f.curvature) < 0.0012) continue;
+      const side = f.curvature > 0 ? -1 : 1; // Outer edge of curve
+      const cxp = f.x + f.nx * side * (WORLD_CONFIG.roadWidthMain * 0.5 + 1.0);
+      const czp = f.z + f.nz * side * (WORLD_CONFIG.roadWidthMain * 0.5 + 1.0);
+      if (Math.abs(cxp - originX) <= half && !isNearAnyBridge(cxp, czp, 4)) {
+        chevronSpots.push({ x: cxp, y: getBoulevardSurfaceY(cxp, czp) + 0.16, z: czp, yaw: f.yaw });
+      }
+    }
+    if (chevronSpots.length > 0) {
+      const signGeo = new THREE.BoxGeometry(0.16, 0.85, 0.65);
+      const postGeo = new THREE.BoxGeometry(0.12, 1.35, 0.12);
+      const posts = new THREE.InstancedMesh(postGeo, this.materials.lampPole, chevronSpots.length);
+      const signs = new THREE.InstancedMesh(signGeo, this.materials.lampBulb, chevronSpots.length);
+      chevronSpots.forEach((c, idx) => {
+        dummy.position.set(c.x, c.y + 0.68, c.z);
+        dummy.rotation.set(0, c.yaw, 0);
+        dummy.scale.setScalar(1);
+        dummy.updateMatrix();
+        posts.setMatrixAt(idx, dummy.matrix);
+
+        dummy.position.set(c.x, c.y + 1.25, c.z);
+        dummy.updateMatrix();
+        signs.setMatrixAt(idx, dummy.matrix);
+      });
+      posts.instanceMatrix.needsUpdate = true;
+      signs.instanceMatrix.needsUpdate = true;
+      posts.computeBoundingSphere();
+      signs.computeBoundingSphere();
+      group.add(posts, signs);
+    }
   }
 
   private addBeachUmbrellas(
@@ -444,6 +513,7 @@ export class CityDistrictBuilder {
       const coastX = getCoastlineX(wz);
       const wx = coastX - 10 - rng() * 14;
       if (Math.abs(wx - originX) > half) continue;
+      if (isOnRoad(wx, wz) || isNearAnyBridge(wx, wz, 8)) continue;
       const wy = getTerrainHeight(wx, wz);
       if (wy > 0.45 && wy < 2.5) {
         spots.push({ x: wx, y: wy, z: wz, hex: colors[i % colors.length] });

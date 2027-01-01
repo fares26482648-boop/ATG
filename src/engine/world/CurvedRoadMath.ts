@@ -94,9 +94,13 @@ export function getBoulevardFrame(z: number): RoadFrame {
   const nz = -tx;
   const yaw = Math.atan2(dxdz, 1);
 
-  // Subtle highway curve banking (superelevation) capped for realism
+  // Subtle highway curve banking (superelevation) leveled cleanly at cross streets & bridge mouths
   const curvature = d2xdz2 / Math.pow(1 + dxdz * dxdz, 1.5);
-  const bankAngle = clamp(curvature * 14, -0.048, 0.048);
+  const crossMod = Math.abs((((z + 80) % 160) + 160) % 160 - 80);
+  const crossLevel = smoothstep(10, 32, crossMod);
+  const rampLevel =
+    smoothstep(8, 28, Math.abs(z + 200)) * smoothstep(8, 28, Math.abs(z - 270));
+  const bankAngle = clamp(curvature * 14, -0.048, 0.048) * crossLevel * rampLevel;
 
   return { x, z, tx, tz, nx, nz, yaw, curvature, bankAngle };
 }
@@ -228,23 +232,24 @@ function sampleBridgeSpline(
 function buildCoastalBridges(): CurvedBridgeSpec[] {
   const bridges: CurvedBridgeSpec[] = [];
 
-  // 1. Main Coastal Cable-Stayed Bridge (x = 160, z = -125..125)
+  // 1. Main Coastal Cable-Stayed Bridge (x = 160, z = -125..125) with smooth gentle ramp transitions
   const mainStart = WORLD_CONFIG.bridgeStartZ;
   const mainEnd = WORLD_CONFIG.bridgeEndZ;
   const bx = WORLD_CONFIG.bridgeCenterX;
   const mainPts: [number, number, number][] = [];
-  const mainSteps = 10;
+  const mainSteps = 14;
   for (let i = 0; i <= mainSteps; i++) {
     const t = i / mainSteps;
     const z = lerp(mainStart, mainEnd, t);
     const archT = 1 - Math.abs(t - 0.5) * 2;
-    const y = ROAD_BASE_Y + WORLD_CONFIG.bridgeDeckHeight * smoothstep(0, 0.38, archT) + Math.sin(archT * Math.PI) * 1.8;
+    const smoothRamp = smoothstep(0, 0.55, archT);
+    const y = ROAD_BASE_Y + WORLD_CONFIG.roadHeightOffset + WORLD_CONFIG.bridgeDeckHeight * smoothRamp;
     mainPts.push([bx, y, z]);
   }
   bridges.push(
     sampleBridgeSpline(
       mainPts,
-      36,
+      40,
       WORLD_CONFIG.bridgeDeckWidth,
       'cable_stayed_main',
       'الجسر المعلق الساحلي',
@@ -252,20 +257,22 @@ function buildCoastalBridges(): CurvedBridgeSpec[] {
     ),
   );
 
-  // 2. North Bay Curved Flyover Bridge (Sweeping curve from curved boulevard to north causeway island)
+  // 2. North Bay Curved Flyover Bridge (evenly spaced smooth curve with level touchdown aprons)
   const nStartX = getBoulevardCenterX(-200);
   const northPts: [number, number, number][] = [
-    [nStartX + 14, ROAD_BASE_Y + 0.06, -200],
-    [nStartX + 44, ROAD_BASE_Y + 3.2, -218],
-    [nStartX + 78, ROAD_BASE_Y + 7.8, -242],
-    [116, ROAD_BASE_Y + 8.6, -246],
-    [146, ROAD_BASE_Y + 4.4, -228],
-    [bx, ROAD_BASE_Y + 0.06, -206],
+    [nStartX + 16.0, ROAD_BASE_Y + 0.06, -200],
+    [nStartX + 35.0, ROAD_BASE_Y + 0.25, -210],
+    [nStartX + 54.0, ROAD_BASE_Y + 3.0, -225],
+    [nStartX + 74.0, ROAD_BASE_Y + 6.9, -238],
+    [118.0, ROAD_BASE_Y + 7.6, -238],
+    [136.0, ROAD_BASE_Y + 4.0, -223],
+    [146.5, ROAD_BASE_Y + 0.45, -211],
+    [bx - 8.5, ROAD_BASE_Y + 0.06, -200],
   ];
   bridges.push(
     sampleBridgeSpline(
       northPts,
-      34,
+      40,
       18,
       'north_bay_curve',
       'جسر الخليج الشمالي المنحني',
@@ -273,20 +280,22 @@ function buildCoastalBridges(): CurvedBridgeSpec[] {
     ),
   );
 
-  // 3. South Bay Curved Arch Bridge (Completing the driveable coastal loop!)
+  // 3. South Bay Curved Arch Bridge (evenly spaced smooth arch loop with level touchdown aprons)
   const sStartX = getBoulevardCenterX(270);
   const southPts: [number, number, number][] = [
-    [sStartX + 14, ROAD_BASE_Y + 0.06, 270],
-    [sStartX + 46, ROAD_BASE_Y + 3.0, 290],
-    [sStartX + 80, ROAD_BASE_Y + 7.4, 314],
-    [118, ROAD_BASE_Y + 8.0, 312],
-    [146, ROAD_BASE_Y + 4.0, 286],
-    [bx, ROAD_BASE_Y + 0.06, 256],
+    [sStartX + 16.0, ROAD_BASE_Y + 0.06, 270],
+    [sStartX + 36.0, ROAD_BASE_Y + 0.25, 281],
+    [sStartX + 58.0, ROAD_BASE_Y + 3.0, 297],
+    [sStartX + 82.0, ROAD_BASE_Y + 6.8, 309],
+    [116.0, ROAD_BASE_Y + 7.4, 306],
+    [134.0, ROAD_BASE_Y + 3.8, 287],
+    [145.5, ROAD_BASE_Y + 0.42, 269],
+    [bx - 8.5, ROAD_BASE_Y + 0.06, 254],
   ];
   bridges.push(
     sampleBridgeSpline(
       southPts,
-      34,
+      40,
       18,
       'south_bay_curve',
       'جسر القوس الجنوبي',

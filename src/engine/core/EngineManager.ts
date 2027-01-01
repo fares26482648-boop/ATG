@@ -24,6 +24,7 @@ import { TrafficSystem } from '../../game/traffic/TrafficSystem';
 import { CoastalEnvironment } from '../../game/environment/CoastalEnvironment';
 import { MissionSystem } from '../../game/missions/MissionSystem';
 import { VEHICLE_PAINTS } from '../../game/vehicles/VehicleCatalog';
+import { DriftEffects } from '../../game/vehicles/DriftEffects';
 import { getDriveSurfaceHeight } from '../world/WorldMath';
 
 const _carPos = new THREE.Vector3();
@@ -69,6 +70,7 @@ export class EngineManager {
   private workerManager!: WebWorkerManager;
   private worldManager!: WorldManager;
   private traffic!: TrafficSystem;
+  private driftEffects!: DriftEffects;
   private coastalEnv = new CoastalEnvironment();
   private missions = new MissionSystem();
   private clock = new EngineClock(WORLD_CONFIG.fixedTimestep, WORLD_CONFIG.maxPhysicsSubsteps);
@@ -193,6 +195,9 @@ export class EngineManager {
     this.traffic = new TrafficSystem(this.materialLibrary.contactShadowTexture);
     this.traffic.setEnabled(settings.trafficEnabled);
     this.scene.add(this.traffic.group);
+
+    this.driftEffects = new DriftEffects();
+    this.scene.add(this.driftEffects.mesh);
 
     this.playerController = new PlayerController(this.inputManager, this.audio);
     this.inputManager.attach(this.renderPipeline.renderer.domElement);
@@ -360,6 +365,12 @@ export class EngineManager {
         this.physics.step();
       });
 
+      const bumpIntensity = this.vehiclePhysics.consumeBumpEvent();
+      if (bumpIntensity > 0.05) {
+        this.audio.playSuspensionThump(bumpIntensity);
+        this.cameraSystem.triggerBumpJolt(bumpIntensity);
+      }
+
       // Dynamic lighting, sky dome & night emissives
       this.vehicleController.getPosition(_carPos);
       const solar = this.lighting.update(dt, _carPos);
@@ -369,7 +380,8 @@ export class EngineManager {
       this.vehicleController.getPosition(_carPos);
       this.vehicleController.getQuaternion(_carQuat);
 
-      // Smooth 5-mode camera update with collision protection
+      // Smooth 5-mode camera update with dynamic accel/cornering motion & collision protection
+      const vTel = this.vehiclePhysics.getTelemetry();
       this.cameraSystem.update(
         dt,
         _carPos,
@@ -379,10 +391,28 @@ export class EngineManager {
         this.physics,
         this.vehiclePhysics.body,
         this.isTitleShowcase,
+        vTel.steerAngle,
+        vTel.lateralSlip,
       );
 
-      // World streaming, ocean waves, frustum culling, and autonomous traffic
+      // World streaming, ocean waves, drift/dust particles, and autonomous traffic
       this.worldManager.update(dt, _carPos.x, _carPos.z, this.cameraSystem.camera);
+      this.driftEffects.update({
+        dt,
+        carPos: _carPos,
+        carQuat: _carQuat,
+        speedMs: this.vehiclePhysics.speedMs,
+        lateralSlip: this.vehiclePhysics.lateralSlip,
+        braking: this.vehiclePhysics.braking,
+        absActive: this.vehiclePhysics.absActive,
+        isGrounded: this.vehiclePhysics.isGrounded,
+        surface: this.vehiclePhysics.activeSurface,
+        wheels: this.vehiclePhysics.wheels,
+        rpm: this.vehiclePhysics.rpm,
+        throttle: vTel.throttle,
+        boost: input.boost && !this.isTitleShowcase,
+        nightFactor: solar.nightFactor,
+      });
       this.traffic.update(dt, _carPos.z, solar.nightFactor);
 
       // Discovery checkpoints
@@ -471,6 +501,7 @@ export class EngineManager {
     canvas.removeEventListener('webglcontextlost', this.contextLostHandler);
     canvas.removeEventListener('webglcontextrestored', this.contextRestoredHandler);
 
+    this.driftEffects?.dispose();
     this.traffic?.dispose();
     this.vehicleController?.dispose();
     this.worldManager?.dispose();

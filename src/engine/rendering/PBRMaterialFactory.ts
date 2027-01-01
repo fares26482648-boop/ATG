@@ -19,6 +19,8 @@ export interface PBRMaterialParams {
   vertexColors?: boolean;
   side?: THREE.Side;
   polygonOffset?: boolean;
+  polygonOffsetFactor?: number;
+  polygonOffsetUnits?: number;
   shared?: boolean;
 }
 
@@ -43,8 +45,8 @@ export class PBRMaterialFactory {
       vertexColors: params.vertexColors ?? false,
       side: params.side ?? THREE.FrontSide,
       polygonOffset: params.polygonOffset ?? false,
-      polygonOffsetFactor: params.polygonOffset ? -1 : 0,
-      polygonOffsetUnits: params.polygonOffset ? -1 : 0,
+      polygonOffsetFactor: params.polygonOffset ? (params.polygonOffsetFactor ?? -1) : 0,
+      polygonOffsetUnits: params.polygonOffset ? (params.polygonOffsetUnits ?? -1) : 0,
     });
     mat.userData.shared = params.shared ?? true;
     return mat;

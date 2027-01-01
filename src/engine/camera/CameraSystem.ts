@@ -10,7 +10,12 @@ const _desiredPos = new THREE.Vector3();
 const _desiredTarget = new THREE.Vector3();
 const _fwd = new THREE.Vector3();
 const _right = new THREE.Vector3();
+const _behind = new THREE.Vector3();
 const _rayDir = new THREE.Vector3();
+const _yawAxis = new THREE.Vector3(0, 1, 0);
+const _yawQuat = new THREE.Quaternion();
+const _liftVec = new THREE.Vector3();
+const _targetLift = new THREE.Vector3();
 
 /**
  * 5-Mode Camera System:
@@ -32,6 +37,8 @@ export class CameraSystem {
   private sensitivity = 1.0;
   private autoAlign = true;
   private baseFov = 58;
+  private bumpJoltY = 0;
+  private bumpJoltVel = 0;
 
   constructor(aspect: number) {
     this.camera = new THREE.PerspectiveCamera(this.baseFov, aspect, 0.2, 1650);
@@ -67,6 +74,12 @@ export class CameraSystem {
     this.camera.updateProjectionMatrix();
   }
 
+  /** Adds a subtle realistic vertical spring kick when hitting bumps or landing from hills */
+  triggerBumpJolt(intensity: number): void {
+    const clamped = clamp(intensity, 0, 1);
+    this.bumpJoltVel -= clamped * 2.2;
+  }
+
   update(
     dt: number,
     targetPos: THREE.Vector3,
@@ -76,6 +89,8 @@ export class CameraSystem {
     physics: PhysicsWorld,
     excludeBody?: RAPIER.RigidBody,
     isTitleShowcase = false,
+    steerAngle = 0,
+    lateralSlip = 0,
   ): void {
     // Handle manual pointer orbit across chase / free / cinematic modes
     if (input.isDragging && (input.cameraDeltaX !== 0 || input.cameraDeltaY !== 0)) {
@@ -102,13 +117,27 @@ export class CameraSystem {
     let smoothLambda = 8.5;
 
     if (activeMode === 'chase') {
-      const dist = 7.4 + clamp(speedMs * 0.055, 0, 2.2);
-      const yawQ = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), this.orbitYaw);
-      const behind = _fwd.clone().negate().applyQuaternion(yawQ);
-      const pitchLift = 2.6 + Math.sin(this.orbitPitch) * dist * 0.55;
-      _desiredPos.copy(targetPos).addScaledVector(behind, dist).add(new THREE.Vector3(0, pitchLift, 0));
-      _desiredTarget.copy(targetPos).add(new THREE.Vector3(0, 1.25, 0)).addScaledVector(_fwd, 3.2);
-      smoothLambda = 7.8;
+      // Silky throttle pullback & braking tuck without jarring distance snaps
+      const accelPush = input.throttle * clamp(speedMs * 0.022, 0.2, 0.55) - input.brake * 0.36;
+      const dist = 7.3 + clamp(speedMs * 0.048, 0, 2.0) + accelPush;
+      _yawQuat.setFromAxisAngle(_yawAxis, this.orbitYaw);
+      _behind.copy(_fwd).negate().applyQuaternion(_yawQuat);
+      // Subtle smooth apex swing follows tight turns cleanly with zero wobble
+      const cornerSwing = clamp(-steerAngle * (0.95 + lateralSlip * 0.9) * clamp(speedMs / 18, 0, 1), -0.68, 0.68);
+      const pitchLift = 2.45 + Math.sin(this.orbitPitch) * dist * 0.52;
+      _liftVec.set(0, pitchLift, 0);
+      _targetLift.set(0, 1.24, 0);
+      _desiredPos
+        .copy(targetPos)
+        .addScaledVector(_behind, dist)
+        .addScaledVector(_right, cornerSwing)
+        .add(_liftVec);
+      _desiredTarget
+        .copy(targetPos)
+        .add(_targetLift)
+        .addScaledVector(_fwd, 3.8)
+        .addScaledVector(_right, cornerSwing * -0.28);
+      smoothLambda = 9.6;
     } else if (activeMode === 'hood') {
       _desiredPos.copy(targetPos).addScaledVector(_fwd, 1.28).add(new THREE.Vector3(0, 1.18, 0));
       _desiredTarget.copy(targetPos).addScaledVector(_fwd, 18.0).add(new THREE.Vector3(0, 0.95, 0));
@@ -179,7 +208,12 @@ export class CameraSystem {
     this.currentTarget.y = damp(this.currentTarget.y, _desiredTarget.y, smoothLambda + 2, dt);
     this.currentTarget.z = damp(this.currentTarget.z, _desiredTarget.z, smoothLambda + 2, dt);
 
+    // Subtle spring-damped vertical camera dip on bumps & landings
+    this.bumpJoltVel += (-this.bumpJoltY * 95 - this.bumpJoltVel * 12) * dt;
+    this.bumpJoltY = clamp(this.bumpJoltY + this.bumpJoltVel * dt, -0.22, 0.14);
+
     this.camera.position.copy(this.currentPos);
+    this.camera.position.y += this.bumpJoltY;
     this.camera.lookAt(this.currentTarget);
 
     if (Math.abs(this.camera.fov - targetFov) > 0.05) {

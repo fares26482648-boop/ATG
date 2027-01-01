@@ -72,6 +72,8 @@ export class MaterialLibrary {
       roughness: 0.95,
       metalness: 0.04,
       polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -2,
     });
 
     this.roadPlain = PBRMaterialFactory.createStandard({
@@ -82,6 +84,8 @@ export class MaterialLibrary {
       roughness: 0.94,
       metalness: 0.04,
       polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -2,
     });
 
     this.sidewalk = PBRMaterialFactory.createStandard({
@@ -90,6 +94,9 @@ export class MaterialLibrary {
       normalScale: 0.5,
       roughness: 0.85,
       metalness: 0.02,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
     });
 
     this.plazaStone = PBRMaterialFactory.createStandard({

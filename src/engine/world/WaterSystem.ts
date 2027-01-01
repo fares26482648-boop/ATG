@@ -9,7 +9,7 @@ export class WaterSystem {
 
   constructor(materials: MaterialLibrary) {
     this.materials = materials;
-    const geo = new THREE.PlaneGeometry(3600, 3600, 1, 1);
+    const geo = new THREE.PlaneGeometry(6400, 6400, 1, 1);
     geo.rotateX(-Math.PI / 2);
     this.mesh = new THREE.Mesh(geo, materials.water);
     this.mesh.position.y = WORLD_CONFIG.waterLevel;

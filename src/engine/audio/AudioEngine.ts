@@ -182,6 +182,28 @@ export class AudioEngine {
     osc.stop(now + 0.26);
   }
 
+  /** Soft low-frequency hydraulic coilover thump when hitting speed bumps or landing from airtime */
+  playSuspensionThump(intensity: number): void {
+    if (!this.unlocked || !this.ctx || !this.masterGain || this.muted) return;
+    const clamped = clamp(intensity, 0.08, 1);
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    const filter = this.ctx.createBiquadFilter();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(76 + clamped * 28, now);
+    osc.frequency.exponentialRampToValueAtTime(32, now + 0.14);
+    filter.type = 'lowpass';
+    filter.frequency.value = 180;
+    gain.gain.setValueAtTime(clamped * 0.24 * this.engineVol, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.17);
+  }
+
   playBlinkerClick(on: boolean): void {
     if (!this.unlocked || !this.ctx || !this.masterGain || this.muted) return;
     const now = this.ctx.currentTime;

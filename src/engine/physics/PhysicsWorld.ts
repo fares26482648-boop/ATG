@@ -51,7 +51,7 @@ export class PhysicsWorld {
         const vel1 = rb1 ? rb1.linvel() : { x: 0, y: 0, z: 0 };
         const vel2 = rb2 ? rb2.linvel() : { x: 0, y: 0, z: 0 };
         const impactSpeed = Math.hypot(vel1.x - vel2.x, vel1.y - vel2.y, vel1.z - vel2.z);
-        if (impactSpeed > 2.2) {
+        if (impactSpeed > 3.2) {
           this.collisionCount++;
           this.lastImpactTime = now;
           this.eventBus.emit('physics:collision', {
@@ -169,7 +169,7 @@ export class PhysicsWorld {
     z: number,
     maxDist: number,
     excludeBody?: RAPIER.RigidBody,
-  ): { distance: number; normalY: number } | null {
+  ): { distance: number; normalX: number; normalY: number; normalZ: number } | null {
     if (!this.initialized) return null;
     const ray = new this.rapier.Ray({ x, y, z }, { x: 0, y: -1, z: 0 });
     const hit = this.world.castRayAndGetNormal(
@@ -182,7 +182,12 @@ export class PhysicsWorld {
       excludeBody,
     );
     if (!hit) return null;
-    return { distance: hit.timeOfImpact, normalY: hit.normal.y };
+    return {
+      distance: hit.timeOfImpact,
+      normalX: hit.normal.x,
+      normalY: hit.normal.y,
+      normalZ: hit.normal.z,
+    };
   }
 
   castRay(
