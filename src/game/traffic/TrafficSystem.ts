@@ -1,25 +1,26 @@
 import * as THREE from 'three';
-import { buildCoastalGTCoupe, VehicleRig } from '../vehicles/VehicleModelBuilder';
-import { getBoulevardFrame, getBoulevardSurfaceY } from '../../engine/world/CurvedRoadMath';
-import { WORLD_CONFIG } from '../../config/WorldConfig';
-
-type TrafficRoad = 'boulevard' | 'causeway' | 'inland';
+import { VehicleRig } from '../vehicles/VehicleModelBuilder';
+import { EgyptTrafficKind, buildEgyptianTrafficVehicle } from '../vehicles/EgyptVehicleBuilder';
+import { RoadSegmentSpec, getTrafficCorridors } from '../../engine/world/RoadNetwork';
 
 interface TrafficAgent {
   rig: VehicleRig;
-  road: TrafficRoad;
+  kind: EgyptTrafficKind;
+  segment: RoadSegmentSpec;
   laneOffset: number;
-  dir: number; // -1 = north (-Z), +1 = south (+Z)
-  z: number;
+  dir: 1 | -1;
+  s: number;
   speed: number;
+  minS: number;
+  maxS: number;
 }
 
 /**
- * Autonomous Vice City multi-corridor traffic running smoothly across:
- * 1. Curved 6-lane Coastal Boulevard (10 cars)
- * 2. Northern Barrier Bay & 7-Island Keys Highway at x = 160 (4 cars)
- * 3. Inland Commercial Avenue at x = -120 (4 cars)
- * Seamless recycling keeps every highway alive anywhere in the 12x12 km state.
+ * Diverse Egyptian Traffic System driven strictly by Egypt Phase 1 RoadNetwork:
+ * - ملاكي (sedans: white, silver, black, taxi)
+ * - ميكروباص (white/blue commuter microbuses)
+ * - نقل (heavy cargo trucks on highways)
+ * - توك توك (yellow/black 3-wheelers restricted STRICTLY to agricultural/village road bands!)
  */
 export class TrafficSystem {
   public readonly group = new THREE.Group();
@@ -27,104 +28,130 @@ export class TrafficSystem {
   private enabled = true;
 
   constructor(contactShadowTex: THREE.CanvasTexture) {
-    this.group.name = 'AmbientTraffic';
-    // Vibrant Vice City inspired metallic palette
-    const colors = [
-      '#e7e4dc', // pearl white
-      '#ec4899', // vice pink
-      '#06b6d4', // electric cyan
-      '#f97316', // sunset coral
-      '#eab308', // sunlit gold
-      '#1e293b', // obsidian slate
-      '#2dd4bf', // seafoam mint
-      '#c84f3b', // classic red-orange
-    ];
+    this.group.name = 'EgyptianAmbientTraffic';
+    const sedanColors = ['#f8fafc', '#cbd5e1', '#1e293b', '#991b1b', '#0f766e', '#eab308'];
+    const corridors = getTrafficCorridors();
 
-    const northboundLanes = [4.0, 9.0, 13.6];
-    const southboundLanes = [-4.0, -9.0, -13.6];
+    let idx = 0;
+    for (const seg of corridors) {
+      if (seg.totalLength < 120) continue;
 
-    // 1. Coastal Boulevard (10 cars)
-    for (let i = 0; i < 10; i++) {
-      const dir = i % 2 === 0 ? -1 : 1;
-      const pool = dir === -1 ? northboundLanes : southboundLanes;
-      const laneOffset = pool[Math.floor(i / 2) % pool.length];
-      const z = (i - 4.5) * 56;
-      const rig = buildCoastalGTCoupe(colors[i % colors.length], contactShadowTex, true);
-      rig.root.scale.setScalar(0.96);
-      this.placeAgent(rig, 'boulevard', laneOffset, dir, z);
-      this.group.add(rig.root);
+      const isDesertHwy = seg.id === 'highway_cairo_alex_desert';
+      const isAgri = seg.id === 'highway_cairo_alex_agri';
+      const count = isDesertHwy ? 18 : isAgri ? 16 : 6;
+      const safeMargin = Math.min(45, seg.totalLength * 0.06);
+      const usableLen = Math.max(40, seg.totalLength - safeMargin * 2);
 
-      this.agents.push({
-        rig,
-        road: 'boulevard',
-        laneOffset,
-        dir,
-        z,
-        speed: 12.5 + (i % 4) * 3.2,
-      });
-    }
+      for (let i = 0; i < count; i++) {
+        let kind: EgyptTrafficKind = 'sedan';
+        let color = sedanColors[idx++ % sedanColors.length];
+        let baseSpeed = isDesertHwy ? 24 : isAgri ? 15 : 13;
+        let minS = safeMargin;
+        let maxS = seg.totalLength - safeMargin;
 
-    // 2. Keys & Northern Barrier Highway at x = 160 (4 cars, outside main bridge center span)
-    for (let i = 0; i < 4; i++) {
-      const dir = i % 2 === 0 ? -1 : 1;
-      const laneOffset = dir === -1 ? 4.2 : -4.2;
-      const z = i < 2 ? 260 + i * 160 : -260 - (i - 2) * 160;
-      const rig = buildCoastalGTCoupe(colors[(i + 2) % colors.length], contactShadowTex, true);
-      rig.root.scale.setScalar(0.96);
-      this.placeAgent(rig, 'causeway', laneOffset, dir, z);
-      this.group.add(rig.root);
+        const mod = i % 5;
+        if (isDesertHwy) {
+          kind = mod === 0 ? 'truck' : mod === 1 ? 'microbus' : 'sedan';
+          if (kind === 'microbus') {
+            color = '#f1f5f9';
+            baseSpeed = 20;
+          } else if (kind === 'truck') {
+            color = '#d97706';
+            baseSpeed = 14;
+          }
+        } else if (isAgri) {
+          kind = mod === 0 ? 'truck' : mod === 1 || mod === 2 ? 'microbus' : 'sedan';
+          if (kind === 'microbus') {
+            color = '#f8fafc';
+            baseSpeed = 13;
+          } else if (kind === 'truck') {
+            color = '#475569';
+            baseSpeed = 10;
+          }
+        }
 
-      this.agents.push({
-        rig,
-        road: 'causeway',
-        laneOffset,
-        dir,
-        z,
-        speed: 15.5 + (i % 3) * 2.8,
-      });
-    }
+        const dir: 1 | -1 = i % 2 === 0 ? 1 : -1;
+        const laneW = (seg.width - seg.medianWidth) / Math.max(2, seg.lanes);
+        const laneMag = seg.medianWidth * 0.5 + laneW * 0.5 + (kind === 'truck' ? laneW * 0.9 : 0);
+        const laneOffset = Math.min(seg.width * 0.5 - 1.8, laneMag) * (dir === 1 ? 1 : -1);
+        const s = safeMargin + ((i + 0.5) / count) * usableLen;
 
-    // 3. Inland Commercial Avenue at x = -120 (4 cars)
-    for (let i = 0; i < 4; i++) {
-      const dir = i % 2 === 0 ? -1 : 1;
-      const laneOffset = dir === -1 ? 4.2 : -4.2;
-      const z = (i - 1.5) * 120;
-      const rig = buildCoastalGTCoupe(colors[(i + 5) % colors.length], contactShadowTex, true);
-      rig.root.scale.setScalar(0.96);
-      this.placeAgent(rig, 'inland', laneOffset, dir, z);
-      this.group.add(rig.root);
+        const rig = buildEgyptianTrafficVehicle(kind, color, contactShadowTex);
+        this.placeAgent(rig, seg, laneOffset, dir, s);
+        this.group.add(rig.root);
+        this.agents.push({
+          rig,
+          kind,
+          segment: seg,
+          laneOffset,
+          dir,
+          s,
+          speed: baseSpeed + ((i % 3) - 1) * 2.0,
+          minS,
+          maxS,
+        });
+      }
 
-      this.agents.push({
-        rig,
-        road: 'inland',
-        laneOffset,
-        dir,
-        z,
-        speed: 13.0 + (i % 3) * 2.6,
-      });
+      // Tuk-tuks (توك توك) strictly inside Delta village stretches on the Agricultural Road!
+      if (isAgri) {
+        const villageBands: [number, number][] = [
+          [0.20, 0.25], // Benha village zone
+          [0.37, 0.43], // Tanta village zone
+          [0.64, 0.70], // Damanhur village zone
+          [0.82, 0.87], // Kafr El-Dawar village zone
+        ];
+        villageBands.forEach(([fMin, fMax], vIdx) => {
+          const minS = seg.totalLength * fMin;
+          const maxS = seg.totalLength * fMax;
+          const dir: 1 | -1 = vIdx % 2 === 0 ? 1 : -1;
+          const laneOffset = (seg.width * 0.5 - 1.2) * (dir === 1 ? 1 : -1);
+          const rig = buildEgyptianTrafficVehicle('tuktuk', '#facc15', contactShadowTex);
+          const startS = (minS + maxS) * 0.5;
+          this.placeAgent(rig, seg, laneOffset, dir, startS);
+          this.group.add(rig.root);
+          this.agents.push({
+            rig,
+            kind: 'tuktuk',
+            segment: seg,
+            laneOffset,
+            dir,
+            s: startS,
+            speed: 7.5,
+            minS,
+            maxS,
+          });
+        });
+      }
     }
   }
 
-  private placeAgent(rig: VehicleRig, road: TrafficRoad, laneOffset: number, dir: number, z: number): void {
-    if (road === 'boulevard') {
-      const f = getBoulevardFrame(z);
-      const wx = f.x + f.nx * laneOffset;
-      const wz = f.z + f.nz * laneOffset;
-      const wy = getBoulevardSurfaceY(wx, wz) + 0.002;
-      rig.root.position.set(wx, wy, wz);
-      rig.root.rotation.set(0, f.yaw + (dir === -1 ? 0 : Math.PI), dir === -1 ? f.bankAngle : -f.bankAngle, 'YXZ');
-
-      const wheelSteer = Math.max(-0.22, Math.min(0.22, -f.curvature * 14 * (dir === -1 ? 1 : -1)));
-      rig.wheelPivots[0].rotation.y = wheelSteer;
-      rig.wheelPivots[1].rotation.y = wheelSteer;
-    } else {
-      const baseX = road === 'causeway' ? WORLD_CONFIG.bridgeCenterX : -120;
-      const wy = 1.85 + WORLD_CONFIG.roadHeightOffset + 0.002;
-      rig.root.position.set(baseX + laneOffset, wy, z);
-      rig.root.rotation.set(0, dir === -1 ? 0 : Math.PI, 0, 'YXZ');
-      rig.wheelPivots[0].rotation.y = 0;
-      rig.wheelPivots[1].rotation.y = 0;
+  private sampleSegmentAtS(seg: RoadSegmentSpec, s: number) {
+    const pts = seg.points;
+    const clampedS = Math.max(0, Math.min(seg.totalLength, s));
+    let lo = 0;
+    let hi = pts.length - 2;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (pts[mid + 1].s < clampedS) lo = mid + 1;
+      else hi = mid;
     }
+    const a = pts[lo];
+    const b = pts[lo + 1];
+    const t = Math.max(0, Math.min(1, (clampedS - a.s) / Math.max(1e-4, b.s - a.s)));
+    return {
+      x: a.x + (b.x - a.x) * t,
+      y: a.y + (b.y - a.y) * t,
+      z: a.z + (b.z - a.z) * t,
+      nx: a.nx + (b.nx - a.nx) * t,
+      nz: a.nz + (b.nz - a.nz) * t,
+      yaw: Math.atan2(b.x - a.x, b.z - a.z),
+    };
+  }
+
+  private placeAgent(rig: VehicleRig, seg: RoadSegmentSpec, laneOffset: number, dir: 1 | -1, s: number): void {
+    const pt = this.sampleSegmentAtS(seg, s);
+    rig.root.position.set(pt.x + pt.nx * laneOffset, pt.y + 0.02, pt.z + pt.nz * laneOffset);
+    rig.root.rotation.set(0, dir === 1 ? pt.yaw : pt.yaw + Math.PI, 0);
   }
 
   setEnabled(enabled: boolean): void {
@@ -132,35 +159,21 @@ export class TrafficSystem {
     this.group.visible = enabled;
   }
 
-  update(dt: number, playerZ: number, nightFactor: number): void {
+  update(dt: number, nightFactor: number, playerX: number, playerZ: number): void {
     if (!this.enabled) return;
     const lightsOn = nightFactor > 0.45;
     for (const a of this.agents) {
-      let curveSlow = 1;
-      if (a.road === 'boulevard') {
-        const f = getBoulevardFrame(a.z);
-        curveSlow = Math.max(0.72, 1 - Math.abs(f.curvature) * 18);
-      }
-      a.z += a.dir * a.speed * curveSlow * dt;
+      a.s += a.dir * a.speed * dt;
+      if (a.s > a.maxS) a.s = a.minS;
+      if (a.s < a.minS) a.s = a.maxS;
 
-      // Recycle seamlessly around the player across the 12x12 km corridors
-      const limitZ = a.road === 'boulevard' ? 5100 : a.road === 'causeway' ? WORLD_CONFIG.keysEndZ - 80 : 4650;
-      const minZ = a.road === 'boulevard' ? -5100 : a.road === 'causeway' ? WORLD_CONFIG.northCausewayEndZ + 80 : -4650;
-      if (a.z - playerZ > 280) a.z = playerZ - 260;
-      if (playerZ - a.z > 280) a.z = playerZ + 260;
-      if (a.z > limitZ) a.z = Math.max(minZ, playerZ - 200);
-      if (a.z < minZ) a.z = Math.min(limitZ, playerZ + 200);
-
-      // Keep flat causeway traffic smoothly off the raised cable-stayed bridge span
-      if (a.road === 'causeway' && a.z > WORLD_CONFIG.bridgeStartZ - 12 && a.z < WORLD_CONFIG.bridgeEndZ + 12) {
-        a.z = a.dir > 0 ? WORLD_CONFIG.bridgeEndZ + 16 : WORLD_CONFIG.bridgeStartZ - 16;
-      }
-
-      this.placeAgent(a.rig, a.road, a.laneOffset, a.dir, a.z);
-      a.rig.headlightMat.emissiveIntensity = lightsOn ? 2.6 : 0.2;
-      a.rig.taillightMat.emissiveIntensity = lightsOn ? 1.5 : 0.3;
-      for (const m of a.rig.wheelMeshes) {
-        m.rotation.x -= (a.speed * curveSlow / 0.36) * dt;
+      this.placeAgent(a.rig, a.segment, a.laneOffset, a.dir, a.s);
+      // Distance culling keeps mobile performance ultra-smooth
+      const dist = Math.hypot(a.rig.root.position.x - playerX, a.rig.root.position.z - playerZ);
+      a.rig.root.visible = dist < 480;
+      if (a.rig.root.visible) {
+        a.rig.headlightMat.emissiveIntensity = lightsOn ? 2.2 : 0.35;
+        a.rig.taillightMat.emissiveIntensity = lightsOn ? 1.8 : 0.4;
       }
     }
   }
@@ -169,6 +182,6 @@ export class TrafficSystem {
     for (const a of this.agents) {
       a.rig.dispose();
     }
-    this.agents.length = 0;
+    this.agents = [];
   }
 }

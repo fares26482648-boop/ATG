@@ -8,6 +8,12 @@ export class MaterialLibrary {
   public readonly terrain: THREE.MeshStandardMaterial;
   public readonly roadMain: THREE.MeshStandardMaterial;
   public readonly roadPlain: THREE.MeshStandardMaterial;
+  public readonly roadDesert: THREE.MeshStandardMaterial;
+  public readonly roadOffroad: THREE.MeshStandardMaterial;
+  public readonly roadMarking: THREE.MeshStandardMaterial;
+  public readonly roadMarkingYellow: THREE.MeshStandardMaterial;
+  public readonly pyramidStone: THREE.MeshStandardMaterial;
+  public readonly limestone: THREE.MeshStandardMaterial;
   public readonly sidewalk: THREE.MeshStandardMaterial;
   public readonly concrete: THREE.MeshStandardMaterial;
   public readonly bridgeDeck: THREE.MeshStandardMaterial;
@@ -75,11 +81,11 @@ export class MaterialLibrary {
       normalMap: roadTex.normalMap,
       normalScale: 0.55,
       roughnessMap: roadTex.roughnessMap,
-      roughness: 0.95,
+      roughness: 0.94,
       metalness: 0.04,
       polygonOffset: true,
-      polygonOffsetFactor: -1,
-      polygonOffsetUnits: -2,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -4,
     });
 
     this.roadPlain = PBRMaterialFactory.createStandard({
@@ -90,9 +96,74 @@ export class MaterialLibrary {
       roughness: 0.94,
       metalness: 0.04,
       polygonOffset: true,
-      polygonOffsetFactor: -1,
-      polygonOffsetUnits: -2,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -4,
     });
+
+    // Cracked dusty desert asphalt for 'desert' roads
+    this.roadDesert = PBRMaterialFactory.createStandard({
+      color: 0xa0917e,
+      map: roadPlainTex.map,
+      normalMap: roadPlainTex.normalMap,
+      normalScale: 0.72,
+      roughness: 0.96,
+      metalness: 0.02,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -4,
+    });
+
+    // Sandy compacted offroad track for 'offroad' trails
+    this.roadOffroad = PBRMaterialFactory.createStandard({
+      color: 0xc9a873,
+      map: terrainTex.map,
+      normalMap: terrainTex.normalMap,
+      normalScale: 0.78,
+      roughness: 0.98,
+      metalness: 0.0,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -4,
+    });
+
+    // Egyptian monumental limestone & Giza pyramid blocks
+    this.pyramidStone = PBRMaterialFactory.createStandard({
+      color: 0xd9be8c,
+      map: terrainTex.map,
+      normalMap: terrainTex.normalMap,
+      normalScale: 0.65,
+      roughness: 0.92,
+      metalness: 0.02,
+    });
+
+    this.limestone = PBRMaterialFactory.createStandard({
+      color: 0xe3d6bc,
+      map: sidewalkTex.map,
+      normalMap: sidewalkTex.normalMap,
+      normalScale: 0.4,
+      roughness: 0.86,
+      metalness: 0.02,
+    });
+
+    this.roadMarking = PBRMaterialFactory.createStandard({
+      color: 0xf1f5f9,
+      roughness: 0.72,
+      metalness: 0.0,
+      polygonOffset: true,
+      polygonOffsetFactor: -4,
+      polygonOffsetUnits: -8,
+    });
+    this.roadMarking.depthWrite = false;
+
+    this.roadMarkingYellow = PBRMaterialFactory.createStandard({
+      color: 0xeab308,
+      roughness: 0.7,
+      metalness: 0.0,
+      polygonOffset: true,
+      polygonOffsetFactor: -4,
+      polygonOffsetUnits: -8,
+    });
+    this.roadMarkingYellow.depthWrite = false;
 
     this.sidewalk = PBRMaterialFactory.createStandard({
       map: sidewalkTex.map,
@@ -102,7 +173,7 @@ export class MaterialLibrary {
       metalness: 0.02,
       polygonOffset: true,
       polygonOffsetFactor: -1,
-      polygonOffsetUnits: -1,
+      polygonOffsetUnits: -2,
     });
 
     this.plazaStone = PBRMaterialFactory.createStandard({
@@ -291,6 +362,12 @@ export class MaterialLibrary {
       this.terrain,
       this.roadMain,
       this.roadPlain,
+      this.roadDesert,
+      this.roadOffroad,
+      this.roadMarking,
+      this.roadMarkingYellow,
+      this.pyramidStone,
+      this.limestone,
       this.sidewalk,
       this.plazaStone,
       this.concrete,

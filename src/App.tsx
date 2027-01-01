@@ -64,6 +64,9 @@ export default function App() {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.code === 'KeyM' && !e.repeat) {
         setMapOpen((prev) => !prev);
+      } else if (e.code === 'F3' && !e.repeat) {
+        e.preventDefault();
+        engineRef.current?.toggleRoadDebug();
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -168,6 +171,8 @@ export default function App() {
             onOpenSettings={() => setSettingsOpen(true)}
             onOpenDocs={() => setDocsOpen(true)}
             onOpenMap={() => setMapOpen(true)}
+            onToggleRoadDebug={() => engineRef.current?.toggleRoadDebug()}
+            onToggleAIRace={() => engineRef.current?.toggleAIRace()}
           />
           {settings.showTouchControls && (
             <MobileControls inputManager={engineRef.current?.inputManager ?? null} />

@@ -1,6 +1,6 @@
 export type GraphicsQuality = 'low' | 'medium' | 'high' | 'ultra';
 export type ShadowQuality = 'off' | 'low' | 'medium' | 'high';
-export type WeatherMode = 'clear' | 'partly_cloudy' | 'coastal_haze' | 'light_rain';
+export type WeatherMode = 'clear' | 'partly_cloudy' | 'coastal_haze' | 'light_rain' | 'sandstorm' | 'agri_fog';
 export type TimePreset = 'morning' | 'noon' | 'sunset' | 'night';
 export type CameraMode = 'chase' | 'hood' | 'cockpit' | 'free' | 'cinematic';
 
@@ -114,6 +114,8 @@ export const WEATHER_OPTIONS: { id: WeatherMode; label: string }[] = [
   { id: 'clear', label: 'صافٍ' },
   { id: 'partly_cloudy', label: 'غائم جزئياً' },
   { id: 'coastal_haze', label: 'ضباب ساحلي' },
+  { id: 'sandstorm', label: 'عاصفة رملية' },
+  { id: 'agri_fog', label: 'شبورة زراعية' },
   { id: 'light_rain', label: 'مطر خفيف' },
 ];
 

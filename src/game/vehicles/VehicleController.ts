@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { VehiclePhysics, VehicleTelemetry } from '../../engine/physics/VehiclePhysics';
-import { VehicleRig, buildCoastalGTCoupe } from './VehicleModelBuilder';
+import { VehicleRig } from './VehicleModelBuilder';
+import { buildRaptorR } from './EgyptVehicleBuilder';
 import { AudioEngine } from '../../engine/audio/AudioEngine';
 
 /** Syncs Rapier VehiclePhysics with the 3D VehicleRig, lights, blinkers, steering wheel, and audio */
@@ -26,7 +27,7 @@ export class VehicleController {
   ) {
     this.physics = physics;
     this.audio = audio;
-    this.rig = buildCoastalGTCoupe(colorHex, contactShadowTex, false);
+    this.rig = buildRaptorR(colorHex, contactShadowTex, false);
   }
 
   setPaintColor(hex: string): void {

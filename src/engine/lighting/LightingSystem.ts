@@ -130,7 +130,15 @@ export class LightingSystem {
 
     this.scene.environmentIntensity = THREE.MathUtils.lerp(0.88, 0.28, solar.nightFactor);
 
-    // Match fog color seamlessly to sky horizon
+    // Match fog color seamlessly to sky horizon (amber for sandstorms, misty white for agricultural fog)
+    const activeWeather = this.skyWeather.getWeatherMode();
+    if (activeWeather === 'sandstorm') {
+      _currHorizon.lerp(new THREE.Color(0xcfa062), 0.72);
+      _currZenith.lerp(new THREE.Color(0xb88446), 0.55);
+    } else if (activeWeather === 'agri_fog') {
+      _currHorizon.lerp(new THREE.Color(0xe2e8f0), 0.78);
+      _currZenith.lerp(new THREE.Color(0xcbd5e1), 0.45);
+    }
     this.fog.color.copy(_currHorizon);
     this.fog.density =
       this.baseFogDensity * this.fogQualityScale * this.skyWeather.getFogMultiplier();

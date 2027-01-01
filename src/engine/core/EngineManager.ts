@@ -24,9 +24,11 @@ import { TrafficSystem } from '../../game/traffic/TrafficSystem';
 import { CoastalEnvironment } from '../../game/environment/CoastalEnvironment';
 import { MissionSystem } from '../../game/missions/MissionSystem';
 import { CheckpointBeaconSystem } from '../../game/missions/CheckpointBeaconSystem';
+import { AIRaceState, AIRaceSystem } from '../../game/missions/AIRaceSystem';
 import { VEHICLE_PAINTS } from '../../game/vehicles/VehicleCatalog';
 import { DriftEffects } from '../../game/vehicles/DriftEffects';
 import { getDriveSurfaceHeight } from '../world/WorldMath';
+import { ROAD_SEGMENTS } from '../world/RoadNetwork';
 
 const _carPos = new THREE.Vector3();
 const _carQuat = new THREE.Quaternion();
@@ -71,6 +73,16 @@ export class EngineManager {
   private workerManager!: WebWorkerManager;
   private worldManager!: WorldManager;
   private traffic!: TrafficSystem;
+  private aiRace!: AIRaceSystem;
+  private lastAIRaceState: AIRaceState = {
+    active: false,
+    finished: false,
+    elapsedSeconds: 0,
+    position: 1,
+    totalRacers: 4,
+    distanceRemainingMeters: 0,
+    winnerText: null,
+  };
   private driftEffects!: DriftEffects;
   private coastalEnv = new CoastalEnvironment();
   private missions = new MissionSystem();
@@ -166,23 +178,29 @@ export class EngineManager {
       settings.streamingRadius,
     );
 
-    // Preload initial chunks around the coastal boulevard spawn
-    await this.worldManager.streaming.preloadAround(9.0, 42, (done, total) => {
+    // Preload initial chunks around Cairo Hub (Cairo → Alexandria Desert Road start)
+    const desertSeg = ROAD_SEGMENTS.find((s) => s.id === 'highway_cairo_alex_desert');
+    const spawnPt = desertSeg?.points[Math.min(2, (desertSeg?.points.length ?? 1) - 1)];
+    const spawnX = spawnPt ? spawnPt.x + spawnPt.nx * 3.8 : 0;
+    const spawnZ = spawnPt ? spawnPt.z + spawnPt.nz * 3.8 : 0;
+    const spawnYaw = spawnPt ? spawnPt.yaw : -0.78;
+
+    await this.worldManager.streaming.preloadAround(spawnX, spawnZ, (done, total) => {
       const pct = 66 + Math.round((done / Math.max(1, total)) * 18);
-      report('بناء مناطق المدينة الساحلية', pct, `منطقة ${done} من ${total}`);
+      report('بناء خريطة مصر والطرق السريعة', pct, `منطقة ${done} من ${total}`);
     });
 
-    report('تحميل مجسمات GLB ثلاثية الأبعاد', 88, 'جناح المراسي ومنارة الميناء');
+    report('تجهيز المعالم المصرية', 88, 'الأهرامات، برج القاهرة، وقلعة قايتباي');
     const landmarkResult = await this.worldManager.loadLandmarks();
     this.glbErrors = landmarkResult.errors;
 
-    report('تجهيز المركبة وحركة المرور', 96, 'نظام التعليق رباعي العجلات والصوت الإجرائي');
+    report('تجهيز سيارة F-150 Raptor R وحركة المرور', 96, 'نظام التعليق والصوت الإجرائي والسباق');
     this.vehiclePhysics = new VehiclePhysics(this.physics);
     this.vehiclePhysics.setWetRoad(settings.weather === 'light_rain');
-    const spawnY = getDriveSurfaceHeight(9.0, 42).height + 0.02;
-    this.vehiclePhysics.spawn(9.0, spawnY, 42, 0);
+    const spawnY = getDriveSurfaceHeight(spawnX, spawnZ).height + 0.08;
+    this.vehiclePhysics.spawn(spawnX, spawnY, spawnZ, spawnYaw);
 
-    const paintHex = saved?.vehicleColorHex ?? VEHICLE_PAINTS[0].hex;
+    const paintHex = saved?.vehicleColorHex ?? '#c2410c';
     this.vehicleController = new VehicleController(
       this.vehiclePhysics,
       this.audio,
@@ -197,6 +215,9 @@ export class EngineManager {
     this.traffic = new TrafficSystem(this.materialLibrary.contactShadowTexture);
     this.traffic.setEnabled(settings.trafficEnabled);
     this.scene.add(this.traffic.group);
+
+    this.aiRace = new AIRaceSystem(this.materialLibrary.contactShadowTexture);
+    this.scene.add(this.aiRace.group);
 
     this.driftEffects = new DriftEffects();
     this.scene.add(this.driftEffects.mesh);
@@ -307,9 +328,36 @@ export class EngineManager {
     this.emitTelemetry();
   }
 
+  toggleRoadDebug(): boolean {
+    const next = this.worldManager?.roadDebug.toggle() ?? false;
+    this.emitTelemetry();
+    return next;
+  }
+
+  toggleAIRace(): boolean {
+    if (!this.aiRace) return false;
+    if (this.lastAIRaceState.active) {
+      this.aiRace.stopRace();
+      this.lastAIRaceState = { ...this.lastAIRaceState, active: false, finished: false, winnerText: null };
+      this.emitTelemetry();
+      return false;
+    }
+    const start = this.aiRace.startRace();
+    if (start) {
+      this.vehiclePhysics.reset(start.spawnX, start.spawnY, start.spawnZ, start.yaw);
+    }
+    this.emitTelemetry();
+    return true;
+  }
+
   resetVehicle(): void {
-    const y = getDriveSurfaceHeight(9.0, 42).height + 0.02;
-    this.vehiclePhysics.reset(9.0, y, 42, 0);
+    const desertSeg = ROAD_SEGMENTS.find((s) => s.id === 'highway_cairo_alex_desert');
+    const spawnPt = desertSeg?.points[Math.min(2, (desertSeg?.points.length ?? 1) - 1)];
+    const x = spawnPt ? spawnPt.x + spawnPt.nx * 3.8 : 0;
+    const z = spawnPt ? spawnPt.z + spawnPt.nz * 3.8 : 0;
+    const yaw = spawnPt ? spawnPt.yaw : -0.78;
+    const y = getDriveSurfaceHeight(x, z).height + 0.08;
+    this.vehiclePhysics.reset(x, y, z, yaw);
     this.emitTelemetry();
   }
 
@@ -416,7 +464,8 @@ export class EngineManager {
         boost: input.boost && !this.isTitleShowcase,
         nightFactor: solar.nightFactor,
       });
-      this.traffic.update(dt, _carPos.z, solar.nightFactor);
+      this.traffic.update(dt, solar.nightFactor, _carPos.x, _carPos.z);
+      this.lastAIRaceState = this.aiRace.update(dt, _carPos.x, _carPos.z);
 
       // Discovery checkpoints & 3D glowing destination beacon
       if (!this.isTitleShowcase) {
@@ -494,6 +543,8 @@ export class EngineManager {
       glbErrors: [...this.glbErrors],
       checkpointsReached: this.missions.getReachedCount(),
       checkpointsTotal: this.missions.getTotalCount(),
+      roadDebugVisible: this.worldManager?.roadDebug.isVisible() ?? false,
+      aiRace: this.lastAIRaceState,
     });
   }
 
@@ -511,6 +562,7 @@ export class EngineManager {
 
     this.driftEffects?.dispose();
     this.beacon?.dispose();
+    this.aiRace?.dispose();
     this.traffic?.dispose();
     this.vehicleController?.dispose();
     this.worldManager?.dispose();

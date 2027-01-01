@@ -1,5 +1,6 @@
 import { CameraMode, WeatherMode } from '../../config/EngineConfig';
 import { DistrictType } from '../../config/WorldConfig';
+import type { AIRaceState } from '../../game/missions/AIRaceSystem';
 
 export interface EngineTelemetry {
   fps: number;
@@ -37,6 +38,8 @@ export interface EngineTelemetry {
   glbErrors: string[];
   checkpointsReached: number;
   checkpointsTotal: number;
+  roadDebugVisible?: boolean;
+  aiRace?: AIRaceState;
 }
 
 export interface LoadingProgress {

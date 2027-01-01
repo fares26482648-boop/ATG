@@ -86,6 +86,8 @@ export class SkyWeatherSystem {
   private skyMat: THREE.ShaderMaterial;
   private rainPoints: THREE.Points;
   private rainPositions: Float32Array;
+  private sandPoints: THREE.Points;
+  private sandPositions: Float32Array;
   private weather: WeatherMode = 'partly_cloudy';
   private time = 0;
 
@@ -132,11 +134,38 @@ export class SkyWeatherSystem {
     this.rainPoints.visible = false;
     this.rainPoints.frustumCulled = false;
     scene.add(this.rainPoints);
+
+    // Lightweight Egyptian sandstorm dust streaks
+    const sandCount = 700;
+    this.sandPositions = new Float32Array(sandCount * 3);
+    for (let i = 0; i < sandCount; i++) {
+      this.sandPositions[i * 3] = (Math.random() - 0.5) * 95;
+      this.sandPositions[i * 3 + 1] = Math.random() * 24;
+      this.sandPositions[i * 3 + 2] = (Math.random() - 0.5) * 95;
+    }
+    const sandGeo = new THREE.BufferGeometry();
+    sandGeo.setAttribute('position', new THREE.BufferAttribute(this.sandPositions, 3));
+    const sandMat = new THREE.PointsMaterial({
+      color: 0xd9a760,
+      size: 0.42,
+      transparent: true,
+      opacity: 0.62,
+      depthWrite: false,
+    });
+    this.sandPoints = new THREE.Points(sandGeo, sandMat);
+    this.sandPoints.visible = false;
+    this.sandPoints.frustumCulled = false;
+    scene.add(this.sandPoints);
   }
 
   setWeather(weather: WeatherMode): void {
     this.weather = weather;
     this.rainPoints.visible = weather === 'light_rain';
+    this.sandPoints.visible = weather === 'sandstorm';
+  }
+
+  getWeatherMode(): WeatherMode {
+    return this.weather;
   }
 
   getFogMultiplier(): number {
@@ -149,6 +178,10 @@ export class SkyWeatherSystem {
         return 1.85;
       case 'light_rain':
         return 1.6;
+      case 'sandstorm':
+        return 4.2;
+      case 'agri_fog':
+        return 5.4;
     }
   }
 
@@ -191,6 +224,18 @@ export class SkyWeatherSystem {
       }
       this.rainPoints.geometry.attributes.position.needsUpdate = true;
     }
+
+    if (this.sandPoints.visible) {
+      this.sandPoints.position.set(focusPos.x, focusPos.y - 2, focusPos.z);
+      const pos = this.sandPositions;
+      for (let i = 0; i < pos.length; i += 3) {
+        pos[i] += dt * 24;
+        pos[i + 2] += dt * 8;
+        if (pos[i] > 48) pos[i] = -48;
+        if (pos[i + 2] > 48) pos[i + 2] = -48;
+      }
+      this.sandPoints.geometry.attributes.position.needsUpdate = true;
+    }
   }
 
   dispose(): void {
@@ -198,5 +243,7 @@ export class SkyWeatherSystem {
     this.skyMat.dispose();
     this.rainPoints.geometry.dispose();
     (this.rainPoints.material as THREE.Material).dispose();
+    this.sandPoints.geometry.dispose();
+    (this.sandPoints.material as THREE.Material).dispose();
   }
 }
