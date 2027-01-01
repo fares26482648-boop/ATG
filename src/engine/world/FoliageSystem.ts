@@ -67,15 +67,23 @@ export class FoliageSystem {
       const wz = originZ + lz;
       const crossMod = Math.abs((((wz + 80) % 160) + 160) % 160 - 80);
       if (crossMod < 20) continue;
+      if (
+        Math.abs(wz - WORLD_CONFIG.northHighwayZ) < 22 ||
+        Math.abs(wz - WORLD_CONFIG.southHighwayZ) < 22 ||
+        Math.abs(wz + 200) < 26 ||
+        Math.abs(wz - 270) < 26
+      ) {
+        continue;
+      }
       const f = getBoulevardFrame(wz);
       for (const side of [-1, 1]) {
         const wx = f.x + f.nx * side * palmRowOffset;
         const wzFinal = f.z + f.nz * side * palmRowOffset;
-        if (Math.abs(wx - originX) <= half && !isNearAnyBridge(wx, wzFinal, 6)) {
-          const hy = getBoulevardSurfaceY(wx, wzFinal) + 0.14;
+        if (Math.abs(wx - originX) <= half && !isNearAnyBridge(wx, wzFinal, 10)) {
+          const hy = getBoulevardSurfaceY(wx, wzFinal) + 0.06;
           palmTransforms.push({
             x: wx,
-            y: hy - 0.08,
+            y: hy - 0.06,
             z: wzFinal,
             scale: 0.85 + rng() * 0.35,
             rotY: rng() * Math.PI * 2,

@@ -283,7 +283,17 @@ export function getDriveSurfaceHeight(x: number, z: number): { height: number; i
   ) {
     roadSurfaceH = roadBaseY;
   } else if (onBoulevard) {
-    roadSurfaceH = getBoulevardSurfaceY(x, z) + 0.14;
+    const inBridgeMouth = Math.abs(z + 200) < 24 || Math.abs(z - 270) < 24;
+    if (inBridgeMouth) {
+      roadSurfaceH = getBoulevardSurfaceY(x, z);
+    } else {
+      const curbRamp = smoothstep(
+        WORLD_CONFIG.roadWidthMain * 0.5,
+        WORLD_CONFIG.roadWidthMain * 0.5 + 0.7,
+        dBoulevard,
+      );
+      roadSurfaceH = getBoulevardSurfaceY(x, z) + curbRamp * 0.06;
+    }
   } else {
     roadSurfaceH = getTerrainHeight(x, z);
   }

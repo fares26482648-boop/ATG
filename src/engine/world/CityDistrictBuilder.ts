@@ -548,15 +548,23 @@ export class CityDistrictBuilder {
       const wz = originZ + lz;
       const crossMod = Math.abs((((wz + 80) % 160) + 160) % 160 - 80);
       if (crossMod < 18) continue;
+      if (
+        Math.abs(wz - WORLD_CONFIG.northHighwayZ) < 20 ||
+        Math.abs(wz - WORLD_CONFIG.southHighwayZ) < 20 ||
+        Math.abs(wz + 200) < 24 ||
+        Math.abs(wz - 270) < 24
+      ) {
+        continue;
+      }
       const f = getBoulevardFrame(wz);
       const lx = f.x - f.nx * lampOffset;
       const lzW = f.z - f.nz * lampOffset;
       const rx = f.x + f.nx * lampOffset;
       const rzW = f.z + f.nz * lampOffset;
-      if (Math.abs(lx - originX) <= half && !isNearAnyBridge(lx, lzW, 4)) {
+      if (Math.abs(lx - originX) <= half && !isNearAnyBridge(lx, lzW, 8)) {
         positions.push({ x: lx, z: lzW, nx: f.nx, nz: f.nz, yaw: f.yaw, side: 1 });
       }
-      if (Math.abs(rx - originX) <= half && !isNearAnyBridge(rx, rzW, 4)) {
+      if (Math.abs(rx - originX) <= half && !isNearAnyBridge(rx, rzW, 8)) {
         positions.push({ x: rx, z: rzW, nx: f.nx, nz: f.nz, yaw: f.yaw, side: -1 });
       }
     }
@@ -568,7 +576,7 @@ export class CityDistrictBuilder {
     const dummy = new THREE.Object3D();
 
     positions.forEach((p, idx) => {
-      const gy = getBoulevardSurfaceY(p.x, p.z) + 0.16;
+      const gy = getBoulevardSurfaceY(p.x, p.z) + 0.06;
       dummy.position.set(p.x, gy, p.z);
       dummy.rotation.set(0, p.yaw, 0);
       dummy.scale.setScalar(1);
@@ -597,13 +605,21 @@ export class CityDistrictBuilder {
       const wz = originZ + lz;
       const crossMod = Math.abs((((wz + 80) % 160) + 160) % 160 - 80);
       if (crossMod < 20) continue;
+      if (
+        Math.abs(wz - WORLD_CONFIG.northHighwayZ) < 20 ||
+        Math.abs(wz - WORLD_CONFIG.southHighwayZ) < 20 ||
+        Math.abs(wz + 200) < 24 ||
+        Math.abs(wz - 270) < 24
+      ) {
+        continue;
+      }
       const f = getBoulevardFrame(wz);
       if (Math.abs(f.curvature) < 0.0012) continue;
       const side = f.curvature > 0 ? -1 : 1; // Outer edge of curve
       const cxp = f.x + f.nx * side * (WORLD_CONFIG.roadWidthMain * 0.5 + 1.0);
       const czp = f.z + f.nz * side * (WORLD_CONFIG.roadWidthMain * 0.5 + 1.0);
-      if (Math.abs(cxp - originX) <= half && !isNearAnyBridge(cxp, czp, 4)) {
-        chevronSpots.push({ x: cxp, y: getBoulevardSurfaceY(cxp, czp) + 0.16, z: czp, yaw: f.yaw });
+      if (Math.abs(cxp - originX) <= half && !isNearAnyBridge(cxp, czp, 8)) {
+        chevronSpots.push({ x: cxp, y: getBoulevardSurfaceY(cxp, czp) + 0.06, z: czp, yaw: f.yaw });
       }
     }
     if (chevronSpots.length > 0) {

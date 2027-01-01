@@ -10,6 +10,7 @@ import {
   getBoulevardCenterX,
   getBoulevardFrame,
   getBoulevardSurfaceY,
+  isNearAnyBridge,
 } from './CurvedRoadMath';
 
 const _vA = new THREE.Vector3();
@@ -347,7 +348,7 @@ export class RoadSystem {
         indices.push(base, base + 2, base + 1, base + 1, base + 2, base + 3);
       }
 
-      // Left & right raised concrete sidewalk strips following the exact curve
+      // Left & right low flush concrete sidewalk strips (cleanly cut at every intersection, highway & bridge mouth!)
       for (const side of [-1, 1]) {
         const innerOff = side * halfRoad;
         const outerOff = side * (halfRoad + swW);
@@ -355,8 +356,8 @@ export class RoadSystem {
         const iz = f.z + f.nz * innerOff;
         const ox = f.x + f.nx * outerOff;
         const oz = f.z + f.nz * outerOff;
-        const syInner = roadY + innerOff * bankSin + 0.16;
-        const syOuter = roadY + outerOff * bankSin + 0.16;
+        const syInner = roadY + innerOff * bankSin + 0.015; // flush beveled curb edge
+        const syOuter = roadY + outerOff * bankSin + 0.06;
 
         if (side === -1) {
           swPositions.push(ox, syOuter, oz, ix, syInner, iz);
@@ -366,7 +367,30 @@ export class RoadSystem {
         swUvs.push(0, arcLen / 8, 1, arcLen / 8);
       }
       if (i < segs) {
+        const fNext = frames[i + 1];
+        const segMidZ = (f.z + fNext.z) * 0.5;
+        const crossMod = Math.abs((((segMidZ + 80) % 160) + 160) % 160 - 80);
+        const denseCross =
+          Math.abs(segMidZ) < 880 ||
+          (segMidZ >= WORLD_CONFIG.northTownMinZ - 80 && segMidZ <= WORLD_CONFIG.northTownMaxZ + 80);
+        const hitsCross =
+          crossMod < 15 &&
+          (denseCross || Math.abs((((segMidZ + 160) % 320) + 320) % 320 - 160) < 20) &&
+          Math.abs(segMidZ) < 4800;
+        const hitsGrandHwy =
+          Math.abs(segMidZ - WORLD_CONFIG.northHighwayZ) < 16 ||
+          Math.abs(segMidZ - WORLD_CONFIG.southHighwayZ) < 16;
+
         for (let sIdx = 0; sIdx < 2; sIdx++) {
+          const side = sIdx === 0 ? -1 : 1;
+          const midX = (f.x + fNext.x) * 0.5 + ((f.nx + fNext.nx) * 0.5) * side * (halfRoad + swW * 0.5);
+          const hitsBridge =
+            side === 1 &&
+            (isNearAnyBridge(midX, segMidZ, 12) ||
+              Math.abs(segMidZ + 200) < 24 ||
+              Math.abs(segMidZ - 270) < 24);
+          if (hitsCross || hitsGrandHwy || hitsBridge) continue;
+
           const b0 = i * 4 + sIdx * 2;
           const b1 = (i + 1) * 4 + sIdx * 2;
           swIndices.push(b0, b1, b0 + 1, b0 + 1, b1, b1 + 1);
@@ -383,14 +407,16 @@ export class RoadSystem {
     roadMesh.receiveShadow = true;
     group.add(roadMesh);
 
-    const swGeo = new THREE.BufferGeometry();
-    swGeo.setAttribute('position', new THREE.Float32BufferAttribute(swPositions, 3));
-    swGeo.setAttribute('uv', new THREE.Float32BufferAttribute(swUvs, 2));
-    swGeo.setIndex(swIndices);
-    swGeo.computeVertexNormals();
-    const swMesh = new THREE.Mesh(swGeo, this.materials.sidewalk);
-    swMesh.receiveShadow = true;
-    group.add(swMesh);
+    if (swIndices.length > 0) {
+      const swGeo = new THREE.BufferGeometry();
+      swGeo.setAttribute('position', new THREE.Float32BufferAttribute(swPositions, 3));
+      swGeo.setAttribute('uv', new THREE.Float32BufferAttribute(swUvs, 2));
+      swGeo.setIndex(swIndices);
+      swGeo.computeVertexNormals();
+      const swMesh = new THREE.Mesh(swGeo, this.materials.sidewalk);
+      swMesh.receiveShadow = true;
+      group.add(swMesh);
+    }
 
     // Center raised median curb segments + oriented Rapier colliders along the curve
     for (let i = 0; i < segs; i++) {
@@ -402,12 +428,16 @@ export class RoadSystem {
       const segYaw = Math.atan2(f1.x - f0.x, f1.z - f0.z);
       const avgBank = (f0.bankAngle + f1.bankAngle) * 0.5;
 
-      // Cross-street gap at every 160m intersection
+      // Cross-street, Grand Highway & bridge turn-in gaps (zero medians blocking intersections!)
       const crossMod = Math.abs((((mz + 80) % 160) + 160) % 160 - 80);
-      if (crossMod > 15) {
-        const medianGeo = new THREE.BoxGeometry(0.65, 0.14, segLen + 0.15);
+      const inGrandHwy =
+        Math.abs(mz - WORLD_CONFIG.northHighwayZ) < 18 ||
+        Math.abs(mz - WORLD_CONFIG.southHighwayZ) < 18;
+      const inBridgeTurn = Math.abs(mz + 200) < 24 || Math.abs(mz - 270) < 24;
+      if (crossMod > 16 && !inGrandHwy && !inBridgeTurn) {
+        const medianGeo = new THREE.BoxGeometry(0.6, 0.08, segLen + 0.12);
         const median = new THREE.Mesh(medianGeo, this.materials.concrete);
-        median.position.set(mx, getBoulevardSurfaceY(mx, mz) + 0.05, mz);
+        median.position.set(mx, getBoulevardSurfaceY(mx, mz) + 0.02, mz);
         median.rotation.y = segYaw;
         median.receiveShadow = true;
         group.add(median);
@@ -438,13 +468,28 @@ export class RoadSystem {
       this.addHighwayTunnel(group, chunkKey, getBoulevardCenterX(180), roadY, 180);
     }
 
-    // Coastal boardwalk deck running along the beachside promenade
-    const coastX = getCoastlineX(originZ);
-    const centerBX = getBoulevardCenterX(originZ);
-    if (coastX > 48 && coastX < 120 && coastX - 24 > centerBX + halfRoad + swW + 2) {
-      const bwGeo = new THREE.BoxGeometry(5.5, 0.28, half * 2);
+    // Coastal boardwalk deck split into clean segments (NEVER crosses cross streets, highways, or bridges!)
+    const bwSegLen = 16;
+    const bwGeo = new THREE.BoxGeometry(5.2, 0.16, bwSegLen);
+    for (let lz = -half + bwSegLen * 0.5; lz < half; lz += bwSegLen) {
+      const wz = originZ + lz;
+      const coastX = getCoastlineX(wz);
+      const centerBX = getBoulevardCenterX(wz);
+      const bwX = coastX - 24;
+      if (coastX <= 48 || coastX >= 120 || bwX <= centerBX + halfRoad + swW + 4) continue;
+
+      const crossMod = Math.abs((((wz + 80) % 160) + 160) % 160 - 80);
+      if (crossMod < 16) continue;
+      if (
+        Math.abs(wz - WORLD_CONFIG.northHighwayZ) < 18 ||
+        Math.abs(wz - WORLD_CONFIG.southHighwayZ) < 18
+      ) {
+        continue;
+      }
+      if (isNearAnyBridge(bwX, wz, 14)) continue;
+
       const bw = new THREE.Mesh(bwGeo, this.materials.woodBoardwalk);
-      bw.position.set(coastX - 24, roadY + 0.1, originZ);
+      bw.position.set(bwX, roadY + 0.04, wz);
       bw.receiveShadow = true;
       group.add(bw);
     }
@@ -613,20 +658,20 @@ export class RoadSystem {
         0.02,
       );
 
-      // Physical guardrail side walls on elevated bridge spans (never placed across intersecting roads!)
-      if (i >= 2 && i < samples.length - 3) {
+      // Physical guardrail side walls ONLY on genuinely elevated bridge spans (my >= 3.6m)
+      // Eliminates every low/invisible barrier where bridge ramps meet flat roads & intersections!
+      if (i >= 4 && i < samples.length - 5 && my >= 3.6) {
         for (const side of [-1, 1]) {
           const offX = ((a.nx + b.nx) * 0.5) * side * (deckW * 0.5 + 0.28);
           const offZ = ((a.nz + b.nz) * 0.5) * side * (deckW * 0.5 + 0.28);
           const rx = mx + offX;
           const rz = mz + offZ;
-          // Skip guardrail colliders wherever the bridge ramp merges with boulevard, causeway, or cross streets
           if (my < 6.5) {
-            const onBoul = Math.abs(rx - getBoulevardCenterX(rz)) <= WORLD_CONFIG.roadWidthMain * 0.5 + 1.5;
-            const onCause = Math.abs(rx - WORLD_CONFIG.bridgeCenterX) <= WORLD_CONFIG.roadWidthSecondary * 0.5 + 2.0 &&
+            const onBoul = Math.abs(rx - getBoulevardCenterX(rz)) <= WORLD_CONFIG.roadWidthMain * 0.5 + 2.0;
+            const onCause = Math.abs(rx - WORLD_CONFIG.bridgeCenterX) <= WORLD_CONFIG.roadWidthSecondary * 0.5 + 2.5 &&
               rz >= WORLD_CONFIG.northCausewayEndZ && rz <= WORLD_CONFIG.keysEndZ;
             const modZ = Math.abs((((rz + 80) % 160) + 160) % 160 - 80);
-            const onCross = modZ <= WORLD_CONFIG.roadWidthSecondary * 0.5 + 1.5 && rx >= -210 && rx <= 95;
+            const onCross = modZ <= WORLD_CONFIG.roadWidthSecondary * 0.5 + 2.0 && rx >= -210 && rx <= 95;
             if (onBoul || onCause || onCross) continue;
           }
           this.physics.addChunkOrientedBox(
